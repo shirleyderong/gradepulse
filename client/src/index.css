@@ -1,0 +1,65 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-size: 16px;
+    line-height: 1.5;
+  }
+
+  body {
+    font-size: 1rem;
+    color: #1c1917;
+    background: #faf8f6;
+  }
+
+  h1,
+  h2 {
+    font-family: Georgia, 'Times New Roman', serif;
+    letter-spacing: -0.005em;
+  }
+
+  /* High-visibility keyboard focus (WCAG 2.1 AA) */
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 3px solid #741f2f;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 5px #fbcc4d;
+  }
+}
+
+@layer components {
+  .skip-link {
+    @apply sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-maroon-800 focus:px-4 focus:py-3 focus:text-base focus:font-semibold focus:text-white focus:shadow-lg;
+  }
+
+  /* Minimum 44x44px touch targets */
+  .btn-primary {
+    @apply inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-md bg-maroon-700 px-4 py-2.5 text-base font-semibold text-white transition hover:bg-maroon-800 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .btn-secondary {
+    @apply inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-md border border-stone-300 bg-white px-4 py-2.5 text-base font-semibold text-stone-800 transition hover:border-maroon-300 hover:bg-maroon-50 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .btn-danger {
+    @apply inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-md border border-red-300 bg-white px-4 py-2.5 text-base font-semibold text-red-800 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .input-field {
+    @apply min-h-[44px] w-full rounded-md border border-stone-400 bg-white px-3.5 py-2.5 text-base text-stone-900 placeholder:text-stone-500 focus:border-maroon-700;
+  }
+
+  .card {
+    @apply rounded-lg border border-stone-200 bg-white;
+  }
+
+  .section-title {
+    @apply font-serif text-xl font-bold text-maroon-900;
+  }
+}
