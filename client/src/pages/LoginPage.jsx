@@ -9,10 +9,10 @@ const DEMO_ACCOUNTS = [
 ];
 
 const FEATURES = [
-  ['Weighted standing', 'Running subject grades on the 1.00–5.00 scale and a term GPA.'],
-  ['Early-warning alerts', 'Falling grades and repeated missed submissions are flagged early.'],
-  ['Target grade planner', 'See the scores needed in remaining assessments to reach a goal.'],
-  ['Adviser dashboard', 'Class summaries, at-risk lists and per-student grade trends.']
+  ['All your grades in one place', 'Your current grade in every subject (1.00 to 5.00) and your GPA for the term.'],
+  ['Early warnings', 'Get a heads-up when a grade is falling or work is missed, while there is still time.'],
+  ['Target grade planner', 'Pick the grade you want and see the scores you need to get there.'],
+  ['For instructors and advisers', 'See which students may need help and how each class is doing.']
 ];
 
 export default function LoginPage() {
@@ -100,7 +100,7 @@ export default function LoginPage() {
         </div>
 
         <p className="mt-12 text-sm text-maroon-200">
-          Early-warning alerts are prompts for action, not official determinations.
+          Warnings are early reminders, not official grades.
         </p>
       </section>
 

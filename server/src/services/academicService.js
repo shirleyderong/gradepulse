@@ -280,10 +280,10 @@ export async function getInstructorDashboard(instructorId, { viewAllAdvising = f
 
     // Grade bucket counts for Chart.js bar chart
     const distribution = {
-      '1.00-1.50 (Excellent/Very Good)': gradedStudents.filter((s) => s.running_grade <= 1.5).length,
-      '1.75-2.25 (Good)': gradedStudents.filter((s) => s.running_grade >= 1.75 && s.running_grade <= 2.25).length,
-      '2.50-2.75 (Satisfactory/Fair)': gradedStudents.filter((s) => s.running_grade >= 2.5 && s.running_grade <= 2.75).length,
-      '3.00 (Borderline Passing)': gradedStudents.filter((s) => s.running_grade === 3.0).length,
+      '1.00–1.50 (Excellent)': gradedStudents.filter((s) => s.running_grade <= 1.5).length,
+      '1.75–2.25 (Good)': gradedStudents.filter((s) => s.running_grade >= 1.75 && s.running_grade <= 2.25).length,
+      '2.50–2.75 (Fair)': gradedStudents.filter((s) => s.running_grade >= 2.5 && s.running_grade <= 2.75).length,
+      '3.00 (Barely passing)': gradedStudents.filter((s) => s.running_grade === 3.0).length,
       '5.00 (Failing)': gradedStudents.filter((s) => s.running_grade === 5.0).length
     };
 

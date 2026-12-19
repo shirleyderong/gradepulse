@@ -63,3 +63,51 @@
     @apply font-serif text-xl font-bold text-maroon-900;
   }
 }
+
+/* "Take me there" navigation (see lib/navigation.js) */
+@layer base {
+  /* Leave a little breathing room above a section the page scrolls to */
+  section,
+  form,
+  [role='tabpanel'],
+  [role='tablist'],
+  h2,
+  h3 {
+    scroll-margin-top: 1rem;
+  }
+
+  /* Reading-position focus on headings/sections: no box when the mouse was used */
+  [tabindex='-1']:focus:not(:focus-visible) {
+    outline: none;
+  }
+}
+
+/* Brief gold glow so sighted users see where the page took them */
+@keyframes jump-highlight {
+  0% {
+    box-shadow: 0 0 0 0 rgba(251, 204, 77, 0);
+  }
+  20% {
+    box-shadow: 0 0 0 6px rgba(251, 204, 77, 0.9);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(251, 204, 77, 0);
+  }
+}
+
+.jump-highlight {
+  animation: jump-highlight 1.6s ease-out;
+  border-radius: 0.5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jump-highlight {
+    animation: none;
+  }
+}
+
+/* Keep screen-reader-only text inside sideways-scrolling tables, so phones don't get a
+   page that scrolls left and right */
+.overflow-x-auto {
+  position: relative;
+}

@@ -18,7 +18,7 @@ export default function SessionExpiryBanner() {
     try {
       await refreshSession();
     } catch (err) {
-      setError(err.message || 'Unable to extend session. Please save your work and sign in again.');
+      setError(err.message || 'We could not keep you signed in. Please copy anything you typed, then sign in again.');
     } finally {
       setExtending(false);
     }
@@ -35,7 +35,7 @@ export default function SessionExpiryBanner() {
           <ShieldAlert className="mt-0.5 h-6 w-6 shrink-0 text-maroon-800" aria-hidden="true" />
           <div>
             <p className="text-base font-bold">
-              Session expiring in {mins}:{secs} — Extend your session so entered scores are not lost.
+              For your safety you will be signed out in {mins}:{secs}. Choose “Stay signed in” so you don’t lose scores you are typing.
             </p>
             {error && <p className="mt-1 text-base font-semibold text-red-900">{error}</p>}
           </div>
@@ -48,10 +48,10 @@ export default function SessionExpiryBanner() {
             className="btn-primary"
           >
             <RefreshCw className={`h-4 w-4 ${extending ? 'animate-spin' : ''}`} aria-hidden="true" />
-            <span>{extending ? 'Extending…' : 'Extend Session'}</span>
+            <span>{extending ? 'Please wait…' : 'Stay signed in'}</span>
           </button>
           <button type="button" onClick={logout} className="btn-secondary">
-            Sign Out Now
+            Sign out now
           </button>
         </div>
       </div>

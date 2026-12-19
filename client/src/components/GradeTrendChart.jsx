@@ -24,15 +24,15 @@ ChartJS.register(
   Filler
 );
 
-export default function GradeTrendChart({ trend = [], summary = '', title = 'Running Grade Trend' }) {
+export default function GradeTrendChart({ trend = [], summary = '', title = 'Grade progress chart' }) {
   const summaryId = useId();
 
   if (!trend || trend.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-stone-300 bg-stone-50 p-6 text-base text-stone-700">
-        <p className="font-semibold text-stone-900">No recorded assessments yet</p>
+        <p className="font-semibold text-stone-900">No scores yet</p>
         <p className="mt-1">
-          Record at least one assessment score to generate the running grade trend chart.
+          The chart appears once at least one score is entered.
         </p>
       </div>
     );
@@ -46,7 +46,7 @@ export default function GradeTrendChart({ trend = [], summary = '', title = 'Run
     labels,
     datasets: [
       {
-        label: 'Cumulative Running Standing (%)',
+        label: 'Overall grade so far (%)',
         data: trend.map((pt) => pt.running_percent),
         borderColor: '#741f2f', // maroon-800 (high contrast)
         backgroundColor: 'rgba(116, 31, 47, 0.08)',
@@ -58,7 +58,7 @@ export default function GradeTrendChart({ trend = [], summary = '', title = 'Run
         tension: 0.25
       },
       {
-        label: 'Individual Assessment Score (%)',
+        label: 'Score on that item (%)',
         data: trend.map((pt) => pt.assessment_percent),
         borderColor: '#b87606', // gold-600
         backgroundColor: '#b87606',
@@ -70,7 +70,7 @@ export default function GradeTrendChart({ trend = [], summary = '', title = 'Run
         tension: 0.15
       },
       {
-        label: 'Passing Cutoff (60% · Grade 3.00)',
+        label: 'Passing mark (60%)',
         data: trend.map(() => 60),
         borderColor: '#b91c1c', // red-700
         borderWidth: 2,
@@ -152,7 +152,7 @@ export default function GradeTrendChart({ trend = [], summary = '', title = 'Run
       >
         <FileText className="mt-0.5 h-5 w-5 shrink-0 text-maroon-700" aria-hidden="true" />
         <p>
-          <strong className="text-stone-950">Chart summary:</strong> {summary}
+          <strong className="text-stone-950">In words:</strong> {summary}
         </p>
       </div>
     </div>

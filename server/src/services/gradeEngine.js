@@ -14,8 +14,8 @@ export const UNIVERSITY_GRADING_SCALE = [
   { grade: 2.00, minPercent: 80.0, maxPercent: 83.99, label: 'Good' },
   { grade: 2.25, minPercent: 75.0, maxPercent: 79.99, label: 'Good' },
   { grade: 2.50, minPercent: 70.0, maxPercent: 74.99, label: 'Satisfactory' },
-  { grade: 2.75, minPercent: 65.0, maxPercent: 69.99, label: 'Fair (Near Borderline)' },
-  { grade: 3.00, minPercent: 60.0, maxPercent: 64.99, label: 'Passing (Borderline)' },
+  { grade: 2.75, minPercent: 65.0, maxPercent: 69.99, label: 'Fair' },
+  { grade: 3.00, minPercent: 60.0, maxPercent: 64.99, label: 'Barely passing' },
   { grade: 5.00, minPercent: 0.0,  maxPercent: 59.99, label: 'Failing' }
 ];
 
@@ -251,19 +251,19 @@ export function computeSubjectStanding({
   }
 
   // Screen-reader accessible text summary of the grade trend chart
-  let trendSummary = 'No graded assessments recorded yet for this subject.';
+  let trendSummary = 'No scores entered yet for this subject.';
   if (trend.length === 1) {
     const first = trend[0];
-    trendSummary = `Based on 1 recorded assessment (${first.label}), current running standing is ${first.running_percent}% (Grade ${first.running_grade.toFixed(2)}).`;
+    trendSummary = `After 1 score (${first.label}), the grade is ${first.running_percent}% (${first.running_grade.toFixed(2)}).`;
   } else if (trend.length > 1) {
     const first = trend[0];
     const last = trend[trend.length - 1];
     const diff = round2(last.running_percent - first.running_percent);
     const direction =
-      diff > 1.5 ? `improved by ${diff} percentage points`
-      : diff < -1.5 ? `declined by ${Math.abs(diff)} percentage points`
-      : 'remained steady';
-    trendSummary = `Across ${trend.length} recorded assessments from ${first.label} (${first.running_percent}%, Grade ${first.running_grade.toFixed(2)}) to ${last.label} (${last.running_percent}%, Grade ${last.running_grade.toFixed(2)}), running standing ${direction}. The passing cutoff is 60% (Grade 3.00).`;
+      diff > 1.5 ? `gone up by ${diff} points`
+      : diff < -1.5 ? `gone down by ${Math.abs(diff)} points`
+      : 'stayed about the same';
+    trendSummary = `Over ${trend.length} scores, the grade has ${direction}: from ${first.running_percent}% (${first.running_grade.toFixed(2)}) after ${first.label} to ${last.running_percent}% (${last.running_grade.toFixed(2)}) after ${last.label}. Passing is 60% (3.00).`;
   }
 
   // Deterministic Early-Warning Risk Evaluation
@@ -333,25 +333,31 @@ export function evaluateEarlyWarningRisk({
     if (runningPercent < 60.0) {
       escalate('high');
       reasons.push(
-        `Running standing is ${runningPercent.toFixed(1)}% (Grade 5.00 — Failing), below the 60.0% passing mark.`
+        `Current grade is ${runningPercent.toFixed(1)}% (5.00, failing). Passing needs 60%.`
       );
     } else if (runningPercent < 65.0) {
       escalate('medium');
       reasons.push(
-        `Running standing is ${runningPercent.toFixed(1)}% (Grade 3.00 — Borderline Passing), within 5 points of failing.`
+        `Current grade is ${runningPercent.toFixed(1)}% (3.00, barely passing), only ${(runningPercent - 60).toFixed(1)} points above failing.`
       );
     } else if (runningPercent < 70.0) {
       escalate('medium');
       reasons.push(
-        `Running standing is ${runningPercent.toFixed(1)}% (Grade 2.75), nearing the 3.00/5.00 failing threshold.`
+        `Current grade is ${runningPercent.toFixed(1)}% (2.75), getting close to the 60% passing mark.`
       );
     }
   }
 
+  // Only spell out the split when there is a mix of both kinds, e.g. "(2 missed, 1 past due)"
+  const missedBreakdown =
+    explicitMissedCount > 0 && overdueUnrecordedCount > 0
+      ? ` (${explicitMissedCount} missed, ${overdueUnrecordedCount} past due)`
+      : '';
+
   if (totalMissedCount >= 3) {
     escalate('high');
     reasons.push(
-      `${totalMissedCount} missed or overdue submissions recorded (${explicitMissedCount} missed, ${overdueUnrecordedCount} overdue unrecorded).`
+      `${totalMissedCount} items are missed or past due with no score${missedBreakdown}.`
     );
   } else if (totalMissedCount === 2) {
     // Combined borderline grade + repeated missed submissions escalates to high risk
@@ -361,11 +367,11 @@ export function evaluateEarlyWarningRisk({
       escalate('medium');
     }
     reasons.push(
-      `Repeated missed submissions: 2 assessments are missed or overdue (${explicitMissedCount} missed, ${overdueUnrecordedCount} overdue).`
+      `2 items are missed or past due with no score${missedBreakdown}.`
     );
   } else if (totalMissedCount === 1) {
     escalate('low');
-    reasons.push('1 assessment submission is missed or overdue.');
+    reasons.push('1 item is missed or past due with no score.');
   }
 
   // Recent sharp drop rule
@@ -376,7 +382,7 @@ export function evaluateEarlyWarningRisk({
     if (drop >= 10 && curr < 75) {
       escalate('medium');
       reasons.push(
-        `Running average dropped by ${drop.toFixed(1)} percentage points after ${trend[trend.length - 1].label}.`
+        `Grade dropped ${drop.toFixed(1)} points after ${trend[trend.length - 1].label}.`
       );
     }
   }
@@ -387,15 +393,15 @@ export function evaluateEarlyWarningRisk({
     if (runningPercent < needed - 6) {
       escalate('low');
       reasons.push(
-        `Current standing (${runningPercent.toFixed(1)}%) is ${(needed - runningPercent).toFixed(1)} points below target grade ${Number(targetGrade).toFixed(2)} (${needed}%).`
+        `Current grade (${runningPercent.toFixed(1)}%) is ${(needed - runningPercent).toFixed(1)} points below the goal of ${Number(targetGrade).toFixed(2)} (${needed}%).`
       );
     }
   }
 
   const badgeLabels = {
-    high: 'High Risk: Immediate Action',
-    medium: 'At Risk: Early Warning',
-    low: 'Watch: Needs Attention',
+    high: 'High Risk',
+    medium: 'At Risk',
+    low: 'Needs Attention',
     none: 'On Track'
   };
 
@@ -440,8 +446,8 @@ export function computeTargetGradePlan({
       required_average_percent: achieved ? 0 : null,
       status: achieved ? 'secured' : 'no_remaining_assessments',
       message: achieved
-        ? `All assessments are graded and your final standing (${minPossibleFinalPercent}%) meets Target Grade ${Number(targetGrade).toFixed(2)}.`
-        : `All assessments are already graded (${minPossibleFinalPercent}%). No remaining assessments are open to reach ${Number(targetGrade).toFixed(2)} (${targetMinPercent}%).`,
+        ? `Everything has a score, and your final grade (${minPossibleFinalPercent}%) meets your goal of ${Number(targetGrade).toFixed(2)}.`
+        : `Everything already has a score (${minPossibleFinalPercent}%), so there is no work left to reach ${Number(targetGrade).toFixed(2)} (${targetMinPercent}%). Talk to your instructor about options.`,
       required_assessments: []
     };
   }
@@ -454,16 +460,16 @@ export function computeTargetGradePlan({
 
   if (rawRequiredFraction <= 0) {
     status = 'secured';
-    message = `You have already locked in ${minPossibleFinalPercent}%, which secures Grade ${Number(targetGrade).toFixed(2)} (${targetMinPercent}% minimum) even with 0 on remaining items.`;
+    message = `You have already earned ${minPossibleFinalPercent}%, which is enough for ${Number(targetGrade).toFixed(2)} (${targetMinPercent}%) even if you get 0 on everything left.`;
   } else if (rawRequiredFraction > 1) {
     status = 'unreachable';
-    message = `Reaching ${Number(targetGrade).toFixed(2)} (${targetMinPercent}%) would require ${round2(rawRequiredFraction * 100)}% on remaining items. Your best achievable standing with 100% on remaining items is ${maxPossibleFinalPercent}% (Grade ${bestPossibleGrade ? bestPossibleGrade.grade.toFixed(2) : '5.00'}).`;
+    message = `Reaching ${Number(targetGrade).toFixed(2)} (${targetMinPercent}%) would take ${round2(rawRequiredFraction * 100)}% on what is left, which is more than a perfect score. With perfect scores from now on, you can still reach ${maxPossibleFinalPercent}% (${bestPossibleGrade ? bestPossibleGrade.grade.toFixed(2) : '5.00'}). Try a different goal.`;
   } else if (requiredPercent >= 90) {
     status = 'challenging';
-    message = `To reach Grade ${Number(targetGrade).toFixed(2)} (${targetMinPercent}%), you need an average of ${requiredPercent}% across your remaining assessments.`;
+    message = `To reach ${Number(targetGrade).toFixed(2)} (${targetMinPercent}%), you need about ${requiredPercent}% on each item that is left. It is a stretch, but possible.`;
   } else {
     status = 'achievable';
-    message = `To reach Grade ${Number(targetGrade).toFixed(2)} (${targetMinPercent}%), aim for at least ${requiredPercent}% across your remaining assessments.`;
+    message = `To reach ${Number(targetGrade).toFixed(2)} (${targetMinPercent}%), aim for at least ${requiredPercent}% on each item that is left.`;
   }
 
   const clampedFraction = Math.min(1, Math.max(0, rawRequiredFraction));

@@ -57,7 +57,7 @@ export default function AppLayout({ children }) {
               className="inline-flex min-h-[44px] items-center gap-2 rounded-md px-3 text-base font-semibold text-white hover:bg-maroon-700"
             >
               <Scale className="h-4 w-4 text-gold-300" aria-hidden="true" />
-              <span>Grading Scale</span>
+              <span>How grades work</span>
             </button>
 
             {user && (
@@ -91,7 +91,7 @@ export default function AppLayout({ children }) {
       <footer className="border-t border-stone-200 bg-white px-4 py-5 text-center text-sm text-stone-600">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-x-4 gap-y-2">
           <span>
-            GradePulse · Alerts are rule-based prompts for academic action, not official registrar determinations.
+            GradePulse · Warnings are early reminders based on your scores, not official grades.
           </span>
           {user && !showExpiryWarning && (
             <button
@@ -99,7 +99,7 @@ export default function AppLayout({ children }) {
               onClick={triggerSessionWarningPreview}
               className="inline-flex min-h-[44px] items-center px-2 font-semibold text-maroon-800 underline underline-offset-2 hover:text-maroon-950"
             >
-              Preview session-expiry warning
+              Show the sign-out reminder (demo)
             </button>
           )}
         </div>
