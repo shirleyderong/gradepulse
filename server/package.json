@@ -4,6 +4,9 @@
   "type": "module",
   "description": "GradePulse Express REST API with JWT, bcrypt, and PostgreSQL (Supabase + PGlite fallback)",
   "main": "src/index.js",
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
@@ -16,6 +19,7 @@
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
+    "express-rate-limit": "^8.7.6",
     "jsonwebtoken": "^9.0.2",
     "pg": "^8.13.3"
   }

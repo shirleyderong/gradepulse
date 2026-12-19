@@ -1,15 +1,35 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { query } from '../db/index.js';
+import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
 import { requireAuth, signAuthToken } from '../middleware/auth.js';
 
 const router = Router();
 
 /**
+ * Slows down password guessing: after LOGIN_MAX_ATTEMPTS failed sign-ins (default 10) for the
+ * same email from the same network address, further attempts are refused for 15 minutes.
+ * Successful sign-ins are not counted. Keyed on address + email so one person's typos on a
+ * shared campus Wi-Fi do not lock out everyone else.
+ */
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: Number(process.env.LOGIN_MAX_ATTEMPTS) || 10,
+  skipSuccessfulRequests: true,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) =>
+    `${ipKeyGenerator(req.ip || '')}|${String(req.body?.email || '').trim().toLowerCase()}`,
+  message: {
+    error: 'Too many failed sign-in attempts. Please wait 15 minutes and try again.'
+  }
+});
+
+/**
  * POST /api/auth/login
  * Authenticates a student, instructor/adviser, or administrator via email + bcrypt password hash.
  */
-router.post('/login', async (req, res, next) => {
+router.post('/login', loginLimiter, async (req, res, next) => {
   try {
     const email = String(req.body?.email || '').trim().toLowerCase();
     const password = String(req.body?.password || '');

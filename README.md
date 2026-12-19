@@ -90,7 +90,7 @@ npm start
 
 ## Core Functionality & Rules
 
-1. **Grade & Assessment Tracking:** Students record quiz, laboratory, project, and exam scores per subject (and can mark missed submissions or add personal self-tracked items), weighted by each subject's `grading_components`.
+1. **Grade & Assessment Tracking:** Students record quiz, laboratory, project, and exam scores per subject (and can mark missed submissions or add personal self-tracked items), weighted by each subject's `grading_components`. A score recorded by the instructor in the class gradebook is official and locked: the student sees it marked *Recorded by Instructor* and cannot change it. A subject's grading weights cannot total more than 100%.
 2. **Automatic Standing Computation (1.00–5.00 Scale):**
    - `1.00` (96–100%), `1.25` (92–95.99%), `1.50` (88–91.99%), `1.75` (84–87.99%), `2.00` (80–83.99%), `2.25` (75–79.99%), `2.50` (70–74.99%), `2.75` (65–69.99%), `3.00` (60–64.99% Passing), `5.00` (<60% Failing).
    - Unit-weighted **Term GPA** is computed across active subjects in the selected term.
@@ -106,6 +106,8 @@ npm start
    - Risk status always pairs an explicit icon + text label (never colour alone).
    - Every Chart.js visualization includes an `aria-describedby` plain-text summary.
    - `16 px` base body font, `44×44 px` minimum touch targets, visible keyboard focus rings, skip-to-content link, `sessionStorage` score draft preservation, and a **5-minute pre-expiry session warning banner** with one-click session extension.
+
+7. **Security Safeguards:** Failed sign-ins are limited to 10 per email per network address every 15 minutes (`LOGIN_MAX_ATTEMPTS`), the server refuses to start in production without `JWT_SECRET`, and unexpected server errors return a plain message without database details.
 
 ---
 
