@@ -106,6 +106,11 @@ npm start
    - Risk status always pairs an explicit icon + text label (never colour alone).
    - Every Chart.js visualization includes an `aria-describedby` plain-text summary.
    - `16 px` base body font, `44×44 px` minimum touch targets, visible keyboard focus rings, skip-to-content link, `sessionStorage` score draft preservation, and a **5-minute pre-expiry session warning banner** with one-click session extension.
+   - **Takes you to the feature:** buttons such as *See what scores I need*, *Show me*, *View student*, subject and class cards, tabs and *Edit* scroll straight to that feature, move keyboard and screen-reader focus to it, and briefly highlight it (no animation when the device's *reduce motion* setting is on).
+   - Tabs follow the standard keyboard pattern (Left/Right arrows, Home/End).
+   - Save and error messages appear as a pop-up at the bottom of the screen, so they are seen wherever the user is on the page.
+   - Plain-language wording throughout (for example "Current grade", "Your goal", "Scores you need on what is left") for non-technical users, with every feature kept.
+   - All pages fit a phone screen without scrolling sideways.
 
 7. **Security Safeguards:** Failed sign-ins are limited to 10 per email per network address every 15 minutes (`LOGIN_MAX_ATTEMPTS`), the server refuses to start in production without `JWT_SECRET`, and unexpected server errors return a plain message without database details.
 

@@ -12,6 +12,8 @@ import {
   X
 } from 'lucide-react';
 import { apiRequest } from '../lib/api.js';
+import { jumpTo, handleTabKeyDown } from '../lib/navigation.js';
+import Toast from '../components/Toast.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import RiskBadge from '../components/RiskBadge.jsx';
 
@@ -94,7 +96,7 @@ export default function AdminDashboard() {
       role: u.role,
       id_number: u.id_number || ''
     });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    jumpTo('user-form', { focusId: 'u-name' });
   };
 
   const handleSaveUser = async (e) => {
@@ -108,12 +110,12 @@ export default function AdminDashboard() {
         });
         resetUserForm();
         await loadOverview();
-        setFeedback({ type: 'success', text: 'User account updated.' });
+        setFeedback({ type: 'success', text: 'Account saved.' });
       } else {
         await apiRequest('/admin/users', { method: 'POST', body: userForm });
         resetUserForm();
         await loadOverview();
-        setFeedback({ type: 'success', text: 'User account created successfully.' });
+        setFeedback({ type: 'success', text: 'Account created. Share the email and password with the person.' });
       }
     } catch (err) {
       setFeedback({ type: 'error', text: err.message });
@@ -121,13 +123,13 @@ export default function AdminDashboard() {
   };
 
   const handleDeleteUser = async (u) => {
-    if (!window.confirm(`Remove user account "${u.name}" (${u.email})?`)) return;
+    if (!window.confirm(`Delete the account of ${u.name} (${u.email})? Their scores and enrollments will be deleted too.`)) return;
     setFeedback(null);
     try {
       await apiRequest(`/admin/users/${u.user_id}`, { method: 'DELETE' });
       if (editingUserId === u.user_id) resetUserForm();
       await loadOverview();
-      setFeedback({ type: 'success', text: 'User account deleted.' });
+      setFeedback({ type: 'success', text: 'Account deleted.' });
     } catch (err) {
       setFeedback({ type: 'error', text: err.message });
     }
@@ -156,7 +158,7 @@ export default function AdminDashboard() {
       instructor_id: s.instructor_id ? String(s.instructor_id) : '',
       create_default_components: false
     });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    jumpTo('subject-form', { focusId: 's-code' });
   };
 
   const handleSaveSubject = async (e) => {
@@ -185,7 +187,7 @@ export default function AdminDashboard() {
         await loadOverview();
         setFeedback({
           type: 'success',
-          text: 'Subject created with 100% default grading components.'
+          text: 'Subject created with standard grading: Quizzes 25%, Labs 25%, Project 20%, Exams 30%. The instructor can change this.'
         });
       }
     } catch (err) {
@@ -196,7 +198,7 @@ export default function AdminDashboard() {
   const handleDeleteSubject = async (s) => {
     if (
       !window.confirm(
-        `Delete subject "${s.code} — ${s.title}"? All enrollments, assessments, and scores under it will be removed.`
+        `Delete ${s.code} ${s.title}? Every student in it, and all its quizzes, exams and scores, will be removed.`
       )
     ) {
       return;
@@ -224,7 +226,7 @@ export default function AdminDashboard() {
         }
       });
       await loadOverview();
-      setFeedback({ type: 'success', text: 'Student enrolled in subject.' });
+      setFeedback({ type: 'success', text: 'Student added to the subject.' });
     } catch (err) {
       setFeedback({ type: 'error', text: err.message });
     }
@@ -232,7 +234,7 @@ export default function AdminDashboard() {
 
   const handleDeleteEnrollment = async (enr) => {
     if (
-      !window.confirm(`Unenroll ${enr.student_name} from ${enr.subject_code}?`)
+      !window.confirm(`Remove ${enr.student_name} from ${enr.subject_code}? Their scores in this subject will be deleted.`)
     ) {
       return;
     }
@@ -240,7 +242,7 @@ export default function AdminDashboard() {
     try {
       await apiRequest(`/admin/enrollments/${enr.enrollment_id}`, { method: 'DELETE' });
       await loadOverview();
-      setFeedback({ type: 'success', text: 'Enrollment removed.' });
+      setFeedback({ type: 'success', text: 'Student removed from the subject.' });
     } catch (err) {
       setFeedback({ type: 'error', text: err.message });
     }
@@ -249,7 +251,7 @@ export default function AdminDashboard() {
   if (loading) {
     return (
       <div role="status" className="card p-8 text-center text-lg font-semibold text-stone-700">
-        Loading department administration portal…
+        Loading…
       </div>
     );
   }
@@ -265,38 +267,17 @@ export default function AdminDashboard() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-maroon-900 font-serif">
-          Department Administrator Dashboard
+          Administration
         </h1>
         <p className="text-base text-stone-700">
-          Manage student, instructor, and staff accounts, academic terms, subjects, and enrollments.
+          Add and manage accounts, subjects, and which students are in which subject.
         </p>
       </div>
 
-      {feedback && (
-        <div
-          role={feedback.type === 'error' ? 'alert' : 'status'}
-          aria-live="polite"
-          className={`flex items-center justify-between gap-3 rounded-lg border-2 p-4 text-base font-semibold ${
-            feedback.type === 'error'
-              ? 'border-red-400 bg-red-50 text-red-950'
-              : 'border-emerald-400 bg-emerald-50 text-emerald-950'
-          }`}
-        >
-          <span>{feedback.text}</span>
-          <button
-            type="button"
-            onClick={() => setFeedback(null)}
-            className="btn-secondary !px-3 text-sm"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
-
       {/* System Summary KPIs */}
-      <section aria-label="System metrics" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <section aria-label="Summary" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="card border-t-4 border-t-maroon-700 p-5">
-          <p className="text-sm font-bold uppercase tracking-wide text-stone-600">Total Accounts</p>
+          <p className="text-sm font-bold uppercase tracking-wide text-stone-600">Accounts</p>
           <p className="mt-2 text-3xl font-bold text-stone-950">
             {data?.counts?.total_users || 0}
           </p>
@@ -308,36 +289,36 @@ export default function AdminDashboard() {
 
         <div className="card border-t-4 border-t-maroon-700 p-5">
           <p className="text-sm font-bold uppercase tracking-wide text-stone-600">
-            Subjects &amp; Terms
+            Subjects
           </p>
           <p className="mt-2 text-3xl font-bold text-stone-950">
             {data?.counts?.subjects || 0}
           </p>
           <p className="mt-1 text-sm text-stone-700">
-            Across {data?.counts?.terms || 0} active academic term(s)
+            In {data?.counts?.terms || 0} {data?.counts?.terms === 1 ? 'term' : 'terms'}
           </p>
         </div>
 
         <div className="card border-t-4 border-t-maroon-700 p-5">
           <p className="text-sm font-bold uppercase tracking-wide text-stone-600">
-            Subject Enrollments
+            Students in subjects
           </p>
           <p className="mt-2 text-3xl font-bold text-stone-950">
             {data?.counts?.enrollments || 0}
           </p>
-          <p className="mt-1 text-sm text-stone-700">Active student-subject links</p>
+          <p className="mt-1 text-sm text-stone-700">Each student counted once per subject</p>
         </div>
 
         <div className="card border-t-4 border-t-gold-400 p-5">
           <p className="text-sm font-bold uppercase tracking-wide text-amber-900">
-            Active Early Warnings
+            Students needing attention
           </p>
           <p className="mt-2 text-3xl font-bold text-amber-900">
             {data?.counts?.active_alerts || 0}
           </p>
           <p className="mt-1 text-sm text-stone-700">
             {data?.counts?.high_risk_alerts || 0} high risk · {data?.counts?.medium_risk_alerts || 0}{' '}
-            moderate
+            at risk
           </p>
         </div>
       </section>
@@ -345,58 +326,52 @@ export default function AdminDashboard() {
       {/* Admin Tabs */}
       <div className="card p-5 sm:p-6">
         <div
+          id="admin-tabs"
           role="tablist"
-          aria-label="Administration sections"
+          aria-label="What do you want to manage?"
           className="flex flex-wrap gap-2 border-b border-stone-200 pb-4"
         >
-          <button
-            id="adm-tab-users"
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'users'}
-            aria-controls="adm-panel-users"
-            onClick={() => setActiveTab('users')}
-            className={activeTab === 'users' ? 'btn-primary' : 'btn-secondary'}
-          >
-            <Users className="h-4 w-4" aria-hidden="true" />
-            <span>Accounts ({data?.users?.length || 0})</span>
-          </button>
-          <button
-            id="adm-tab-subjects"
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'subjects'}
-            aria-controls="adm-panel-subjects"
-            onClick={() => setActiveTab('subjects')}
-            className={activeTab === 'subjects' ? 'btn-primary' : 'btn-secondary'}
-          >
-            <BookOpen className="h-4 w-4" aria-hidden="true" />
-            <span>Subjects &amp; Terms ({data?.subjects?.length || 0})</span>
-          </button>
-          <button
-            id="adm-tab-enrollments"
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'enrollments'}
-            aria-controls="adm-panel-enrollments"
-            onClick={() => setActiveTab('enrollments')}
-            className={activeTab === 'enrollments' ? 'btn-primary' : 'btn-secondary'}
-          >
-            <Link2 className="h-4 w-4" aria-hidden="true" />
-            <span>Enrollments ({data?.enrollments?.length || 0})</span>
-          </button>
-          <button
-            id="adm-tab-alerts"
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'alerts'}
-            aria-controls="adm-panel-alerts"
-            onClick={() => setActiveTab('alerts')}
-            className={activeTab === 'alerts' ? 'btn-primary' : 'btn-secondary'}
-          >
-            <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-            <span>System Alerts ({data?.alerts?.length || 0})</span>
-          </button>
+          {[
+            { key: 'users', icon: Users, label: `Accounts (${data?.users?.length || 0})` },
+            { key: 'subjects', icon: BookOpen, label: `Subjects (${data?.subjects?.length || 0})` },
+            {
+              key: 'enrollments',
+              icon: Link2,
+              label: `Students in subjects (${data?.enrollments?.length || 0})`
+            },
+            {
+              key: 'alerts',
+              icon: AlertTriangle,
+              label: `Needing attention (${data?.alerts?.length || 0})`
+            }
+          ].map(({ key, icon: Icon, label }) => (
+            <button
+              key={key}
+              id={`adm-tab-${key}`}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === key}
+              aria-controls={`adm-panel-${key}`}
+              tabIndex={activeTab === key ? 0 : -1}
+              onClick={() => {
+                setActiveTab(key);
+                jumpTo('admin-tabs', { focusId: `adm-tab-${key}`, highlight: false });
+              }}
+              onKeyDown={(e) =>
+                handleTabKeyDown(
+                  e,
+                  ['users', 'subjects', 'enrollments', 'alerts'],
+                  key,
+                  setActiveTab,
+                  (k) => `adm-tab-${k}`
+                )
+              }
+              className={activeTab === key ? 'btn-primary' : 'btn-secondary'}
+            >
+              <Icon className="h-4 w-4" aria-hidden="true" />
+              <span>{label}</span>
+            </button>
+          ))}
         </div>
 
         {/* TAB 1: Accounts */}
@@ -408,12 +383,13 @@ export default function AdminDashboard() {
             className="mt-6 space-y-6"
           >
             <form
+              id="user-form"
               onSubmit={handleSaveUser}
               className="rounded-lg border border-stone-200 bg-stone-50 p-5"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-lg font-bold text-stone-950">
-                  {editingUserId ? 'Edit User Account' : 'Create Role-Based Account'}
+                  {editingUserId ? 'Edit account' : 'Add an account'}
                 </h2>
                 {editingUserId && (
                   <button
@@ -422,7 +398,7 @@ export default function AdminDashboard() {
                     className="btn-secondary !px-3 text-sm"
                   >
                     <X className="h-4 w-4" aria-hidden="true" />
-                    <span>Cancel Edit</span>
+                    <span>Cancel</span>
                   </button>
                 )}
               </div>
@@ -487,13 +463,13 @@ export default function AdminDashboard() {
                 </div>
                 <div>
                   <label htmlFor="u-pass" className="block text-sm font-bold text-stone-900">
-                    {editingUserId ? 'New Password (optional)' : 'Initial Password'}
+                    {editingUserId ? 'New password (optional)' : 'Starting password'}
                   </label>
                   <input
                     id="u-pass"
                     type="text"
                     required={!editingUserId}
-                    placeholder={editingUserId ? 'Leave blank to keep' : ''}
+                    placeholder={editingUserId ? 'Leave blank to keep the current one' : 'At least 6 characters'}
                     value={userForm.password}
                     onChange={(e) => setUserForm((p) => ({ ...p, password: e.target.value }))}
                     className="input-field mt-1"
@@ -505,12 +481,12 @@ export default function AdminDashboard() {
                   {editingUserId ? (
                     <>
                       <Save className="h-4 w-4" aria-hidden="true" />
-                      <span>Save Changes</span>
+                      <span>Save changes</span>
                     </>
                   ) : (
                     <>
                       <UserPlus className="h-4 w-4" aria-hidden="true" />
-                      <span>Create Account</span>
+                      <span>Create account</span>
                     </>
                   )}
                 </button>
@@ -519,11 +495,11 @@ export default function AdminDashboard() {
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-lg font-bold text-stone-950">
-                Directory ({filteredUsers.length})
+                All accounts ({filteredUsers.length})
               </h3>
               <div className="flex items-center gap-2">
                 <label htmlFor="role-filter" className="text-sm font-bold text-stone-800">
-                  Role:
+                  Show:
                 </label>
                 <select
                   id="role-filter"
@@ -531,7 +507,7 @@ export default function AdminDashboard() {
                   onChange={(e) => setRoleFilter(e.target.value)}
                   className="input-field !w-auto"
                 >
-                  <option value="all">All Roles</option>
+                  <option value="all">Everyone</option>
                   <option value="student">Students</option>
                   <option value="instructor">Instructors / Advisers</option>
                   <option value="admin">Administrators</option>
@@ -622,12 +598,13 @@ export default function AdminDashboard() {
             className="mt-6 space-y-6"
           >
             <form
+              id="subject-form"
               onSubmit={handleSaveSubject}
               className="rounded-lg border border-stone-200 bg-stone-50 p-5"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-lg font-bold text-stone-950">
-                  {editingSubjectId ? 'Edit Subject & Assignment' : 'Add Subject & Academic Term'}
+                  {editingSubjectId ? 'Edit subject' : 'Add a subject'}
                 </h2>
                 {editingSubjectId && (
                   <button
@@ -636,7 +613,7 @@ export default function AdminDashboard() {
                     className="btn-secondary !px-3 text-sm"
                   >
                     <X className="h-4 w-4" aria-hidden="true" />
-                    <span>Cancel Edit</span>
+                    <span>Cancel</span>
                   </button>
                 )}
               </div>
@@ -658,7 +635,7 @@ export default function AdminDashboard() {
                 </div>
                 <div className="sm:col-span-2 lg:col-span-1">
                   <label htmlFor="s-title" className="block text-sm font-bold text-stone-900">
-                    Descriptive Title
+                    Subject name
                   </label>
                   <input
                     id="s-title"
@@ -672,7 +649,7 @@ export default function AdminDashboard() {
                 </div>
                 <div>
                   <label htmlFor="s-term" className="block text-sm font-bold text-stone-900">
-                    Academic Term
+                    Term
                   </label>
                   <input
                     id="s-term"
@@ -710,7 +687,7 @@ export default function AdminDashboard() {
                     }
                     className="input-field mt-1"
                   >
-                    <option value="">Unassigned</option>
+                    <option value="">No instructor yet</option>
                     {instructors.map((inst) => (
                       <option key={inst.user_id} value={inst.user_id}>
                         {inst.name}
@@ -724,12 +701,12 @@ export default function AdminDashboard() {
                   {editingSubjectId ? (
                     <>
                       <Save className="h-4 w-4" aria-hidden="true" />
-                      <span>Save Subject</span>
+                      <span>Save changes</span>
                     </>
                   ) : (
                     <>
                       <Plus className="h-4 w-4" aria-hidden="true" />
-                      <span>Create Subject</span>
+                      <span>Create subject</span>
                     </>
                   )}
                 </button>
@@ -747,7 +724,7 @@ export default function AdminDashboard() {
                       Title
                     </th>
                     <th scope="col" className="px-3 py-3 font-bold">
-                      Academic Term
+                      Term
                     </th>
                     <th scope="col" className="px-3 py-3 font-bold">
                       Instructor
@@ -767,7 +744,7 @@ export default function AdminDashboard() {
                       <td className="px-3 py-3 font-semibold text-stone-900">
                         {s.title}
                         <span className="block text-xs font-normal text-stone-600">
-                          {s.units} units · Criteria weight: {s.total_weight}%
+                          {s.units} units · Grading adds up to {s.total_weight}%
                         </span>
                       </td>
                       <td className="px-3 py-3 text-stone-700">{s.term}</td>
@@ -815,7 +792,7 @@ export default function AdminDashboard() {
               onSubmit={handleCreateEnrollment}
               className="rounded-lg border border-stone-200 bg-stone-50 p-5"
             >
-              <h2 className="text-lg font-bold text-stone-950">Enroll Student in Subject</h2>
+              <h2 className="text-lg font-bold text-stone-950">Add a student to a subject</h2>
               <div className="mt-4 grid gap-4 sm:grid-cols-3">
                 <div>
                   <label htmlFor="e-stu" className="block text-sm font-bold text-stone-900">
@@ -858,7 +835,7 @@ export default function AdminDashboard() {
                 <div className="flex items-end">
                   <button type="submit" className="btn-primary w-full">
                     <Plus className="h-4 w-4" aria-hidden="true" />
-                    <span>Enroll Student</span>
+                    <span>Add student</span>
                   </button>
                 </div>
               </div>
@@ -900,8 +877,9 @@ export default function AdminDashboard() {
                           type="button"
                           onClick={() => handleDeleteEnrollment(e)}
                           className="btn-danger !px-3 text-sm"
+                          aria-label={`Remove ${e.student_name} from ${e.subject_code}`}
                         >
-                          Unenroll
+                          Remove
                         </button>
                       </td>
                     </tr>
@@ -920,6 +898,9 @@ export default function AdminDashboard() {
             aria-labelledby="adm-tab-alerts"
             className="mt-6 overflow-x-auto"
           >
+            <p className="mb-3 text-sm text-stone-700">
+              Students the system has flagged from their scores. These are early reminders for instructors and advisers, not final grades.
+            </p>
             <table className="w-full border-collapse text-left text-base">
               <thead>
                 <tr className="border-b-2 border-stone-200 bg-stone-50">
@@ -930,10 +911,10 @@ export default function AdminDashboard() {
                     Subject
                   </th>
                   <th scope="col" className="px-3 py-3 font-bold">
-                    Risk Level
+                    Status
                   </th>
                   <th scope="col" className="px-3 py-3 font-bold">
-                    Rule Reason
+                    Why
                   </th>
                 </tr>
               </thead>
@@ -961,6 +942,8 @@ export default function AdminDashboard() {
           </div>
         )}
       </div>
+
+      <Toast feedback={feedback} onClose={() => setFeedback(null)} />
     </div>
   );
 }

@@ -5,7 +5,7 @@ export default function GradeBadge({ grade, label, percent, size = 'md' }) {
   if (grade === null || grade === undefined) {
     return (
       <span className="inline-flex items-center rounded-lg border border-stone-300 bg-stone-100 px-2.5 py-1 text-sm font-semibold text-stone-700">
-        No scores recorded yet
+        No scores yet
       </span>
     );
   }

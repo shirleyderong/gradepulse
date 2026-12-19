@@ -27,7 +27,7 @@ export default function GradeScaleModal({ open, onClose }) {
             <Scale className="h-6 w-6 text-maroon-700" aria-hidden="true" />
             <div>
               <h2 id="scale-modal-title" className="text-xl font-bold text-stone-900">
-                University 1.00–5.00 Grading Scale & Early-Warning Rules
+                How grades and warnings work
               </h2>
               <p className="text-base text-stone-700">
                 1.00 is the highest grade, 3.00 is the minimum passing mark (60%), and 5.00 is failing.
@@ -38,7 +38,7 @@ export default function GradeScaleModal({ open, onClose }) {
             type="button"
             onClick={onClose}
             className="btn-secondary !px-3"
-            aria-label="Close grading scale dialog"
+            aria-label="Close"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -49,13 +49,13 @@ export default function GradeScaleModal({ open, onClose }) {
             <thead>
               <tr className="border-b-2 border-stone-200 bg-stone-50 text-stone-900">
                 <th scope="col" className="px-3 py-2.5 font-bold">
-                  University Grade
+                  Grade
                 </th>
                 <th scope="col" className="px-3 py-2.5 font-bold">
-                  Weighted Percentage
+                  Score needed
                 </th>
                 <th scope="col" className="px-3 py-2.5 font-bold">
-                  Descriptive Standing
+                  Meaning
                 </th>
               </tr>
             </thead>
@@ -76,23 +76,23 @@ export default function GradeScaleModal({ open, onClose }) {
         </div>
 
         <div className="mt-5 rounded-lg border border-stone-200 bg-stone-50 p-4 text-base text-stone-800">
-          <h3 className="font-bold text-stone-900">Rule-Based Early-Warning Triggers</h3>
+          <h3 className="font-bold text-stone-900">When a subject gets a warning</h3>
           <ul className="mt-2 list-disc space-y-1.5 pl-5">
             <li>
-              <strong>High Risk:</strong> Running standing below 60.0% (Grade 5.00), 3 or more missed/overdue submissions, or borderline 3.00 combined with 2 missed submissions.
+              <strong>High Risk:</strong> the grade so far is below 60% (failing), 3 or more items are missed or past due, or the grade is barely passing with 2 missed items.
             </li>
             <li>
-              <strong>At Risk (Moderate):</strong> Running standing between 60.0% and 69.99% (Grades 3.00 or 2.75 nearing failure), 2 repeated missed submissions, or a sharp 10+ point drop below 75%.
+              <strong>At Risk:</strong> the grade so far is between 60% and 69.99% (3.00 or 2.75), 2 items are missed, or the grade suddenly dropped 10 or more points to below 75%.
             </li>
             <li>
-              <strong>Watch (Low):</strong> 1 overdue unrecorded submission or standing more than 6 points below the student&apos;s saved target grade.
+              <strong>Needs Attention:</strong> 1 item is missed or past due, or the grade is more than 6 points below the student&apos;s goal.
             </li>
           </ul>
         </div>
 
         <div className="mt-5 flex justify-end">
           <button type="button" onClick={onClose} className="btn-primary">
-            Got It
+            Close
           </button>
         </div>
       </div>

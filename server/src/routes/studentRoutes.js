@@ -119,7 +119,7 @@ router.put('/assessments/:assessmentId/score', async (req, res, next) => {
 
     if (assessRes.rows.length === 0) {
       return res.status(404).json({
-        error: 'Assessment not found for your enrolled subjects.'
+        error: 'We could not find that item in your subjects. Please refresh the page.'
       });
     }
 
@@ -145,7 +145,7 @@ router.put('/assessments/:assessmentId/score', async (req, res, next) => {
         [assessmentId, studentId]
       );
       const updatedSubject = await evaluateAndSyncEnrollment(assessment.enrollment_id, { syncAlerts: true });
-      return res.json({ message: 'Score cleared.', subject: updatedSubject });
+      return res.json({ message: 'Score removed.', subject: updatedSubject });
     }
 
     if (status === 'missing') {
@@ -158,7 +158,7 @@ router.put('/assessments/:assessmentId/score', async (req, res, next) => {
         [assessmentId, studentId]
       );
       const updatedSubject = await evaluateAndSyncEnrollment(assessment.enrollment_id, { syncAlerts: true });
-      return res.json({ message: 'Marked as missed submission.', subject: updatedSubject });
+      return res.json({ message: 'Marked as missed (0 points).', subject: updatedSubject });
     }
 
     const rawScore = Number(req.body?.raw_score);
@@ -179,7 +179,7 @@ router.put('/assessments/:assessmentId/score', async (req, res, next) => {
 
     const updatedSubject = await evaluateAndSyncEnrollment(assessment.enrollment_id, { syncAlerts: true });
     return res.json({
-      message: 'Score saved and standing updated.',
+      message: 'Score saved. Your grade is updated.',
       subject: updatedSubject
     });
   } catch (err) {
@@ -204,7 +204,7 @@ router.post('/assessments', async (req, res, next) => {
 
     if (!componentId || !title || Number.isNaN(maxScore) || maxScore <= 0) {
       return res.status(400).json({
-        error: 'Please select a grading component, enter an assessment title, and set a max score greater than 0.'
+        error: 'Please choose where it counts, give it a name, and enter a highest possible score above 0.'
       });
     }
 
@@ -224,7 +224,7 @@ router.post('/assessments', async (req, res, next) => {
       const scoreNum = Number(req.body.raw_score);
       if (Number.isNaN(scoreNum) || scoreNum < 0 || scoreNum > maxScore) {
         return res.status(400).json({
-          error: `Raw score must be between 0 and ${maxScore}.`
+          error: `Your score must be between 0 and ${maxScore}.`
         });
       }
     }
@@ -250,7 +250,7 @@ router.post('/assessments', async (req, res, next) => {
     });
 
     return res.status(201).json({
-      message: 'Assessment added to your subject tracker.',
+      message: 'Item added.',
       subject: updatedSubject
     });
   } catch (err) {
@@ -278,7 +278,7 @@ router.delete('/assessments/:assessmentId', async (req, res, next) => {
 
     if (check.rows.length === 0) {
       return res.status(403).json({
-        error: 'Only personal self-tracked assessments can be deleted by a student.'
+        error: 'You can only delete items you added yourself.'
       });
     }
 
@@ -286,7 +286,7 @@ router.delete('/assessments/:assessmentId', async (req, res, next) => {
     const updatedSubject = await evaluateAndSyncEnrollment(check.rows[0].enrollment_id, {
       syncAlerts: true
     });
-    return res.json({ message: 'Assessment removed.', subject: updatedSubject });
+    return res.json({ message: 'Item deleted.', subject: updatedSubject });
   } catch (err) {
     return next(err);
   }
@@ -308,7 +308,7 @@ router.put('/enrollments/:enrollmentId/target-grade', async (req, res, next) => 
     ) {
       return res.status(400).json({
         error:
-          'Target grade must be a valid passing university grade tier (1.00, 1.25, 1.50, 1.75, 2.00, 2.25, 2.50, 2.75, or 3.00).'
+          'Please choose a goal from the list (1.00 to 3.00).'
       });
     }
 
@@ -331,7 +331,7 @@ router.put('/enrollments/:enrollmentId/target-grade', async (req, res, next) => 
 
     const updatedSubject = await evaluateAndSyncEnrollment(enrollmentId, { syncAlerts: true });
     return res.json({
-      message: `Target grade saved as ${targetGrade.toFixed(2)}.`,
+      message: `Goal saved: ${targetGrade.toFixed(2)}.`,
       subject: updatedSubject
     });
   } catch (err) {

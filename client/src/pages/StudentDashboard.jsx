@@ -11,9 +11,12 @@ import {
   Trash2,
   TrendingUp,
   XCircle,
-  Lock
+  Lock,
+  ArrowDown
 } from 'lucide-react';
 import { apiRequest } from '../lib/api.js';
+import { jumpTo, handleTabKeyDown, formatDate } from '../lib/navigation.js';
+import Toast from '../components/Toast.jsx';
 import { percentageToGrade, formatGradeValue } from '../lib/grading.js';
 import RiskBadge from '../components/RiskBadge.jsx';
 import GradeBadge from '../components/GradeBadge.jsx';
@@ -28,6 +31,8 @@ function loadScoreDrafts() {
     return {};
   }
 }
+
+const TAB_KEYS = ['assessments', 'planner', 'trend'];
 
 export default function StudentDashboard() {
   const [dashboard, setDashboard] = useState(null);
@@ -155,6 +160,38 @@ export default function StudentDashboard() {
     });
   };
 
+  /**
+   * Opens a subject (and optionally one of its tabs) and takes the user straight to it:
+   * scrolls there, moves keyboard focus and briefly highlights it.
+   */
+  const goTo = ({ subjectId, tab, targetId = 'subject-workspace', focusId, block } = {}) => {
+    if (subjectId) setSelectedSubjectId(subjectId);
+    if (tab) setActiveTab(tab);
+    jumpTo(targetId, { focusId, block });
+  };
+
+  const openTab = (tab) => {
+    setActiveTab(tab);
+    jumpTo('subject-tabs', { focusId: `tab-${tab}`, highlight: false });
+  };
+
+  const goToFirstMissedItem = () => {
+    for (const subj of dashboard?.subjects || []) {
+      const item = subj.components
+        .flatMap((c) => c.assessments)
+        .find((a) => a.is_missed);
+      if (item) {
+        goTo({
+          subjectId: subj.subject_id,
+          tab: 'assessments',
+          targetId: `item-${item.assessment_id}`,
+          block: 'center'
+        });
+        return;
+      }
+    }
+  };
+
   const handleScoreChange = (assessmentId, val) => {
     setScoreDrafts((prev) => ({ ...prev, [assessmentId]: val }));
   };
@@ -215,6 +252,7 @@ export default function StudentDashboard() {
       replaceSubjectInState(res.subject);
       setNewAssess((prev) => ({ ...prev, title: '', raw_score: '' }));
       setShowAddAssess(false);
+      jumpTo('panel-assessments', { highlight: false });
       setFeedback({ type: 'success', text: res.message });
     } catch (err) {
       setFeedback({ type: 'error', text: err.message });
@@ -261,9 +299,9 @@ export default function StudentDashboard() {
         body: { subject_id: subjectId }
       });
       await fetchDashboard();
-      setSelectedSubjectId(subjectId);
       setShowEnrollPanel(false);
-      setFeedback({ type: 'success', text: 'Successfully enrolled in subject.' });
+      goTo({ subjectId, tab: 'assessments' });
+      setFeedback({ type: 'success', text: 'Subject added. You can now enter your scores.' });
     } catch (err) {
       setFeedback({ type: 'error', text: err.message });
     }
@@ -314,7 +352,7 @@ export default function StudentDashboard() {
   if (loading) {
     return (
       <div role="status" className="card p-8 text-center text-lg font-semibold text-stone-700">
-        Loading your academic standing and assessments…
+        Loading your grades…
       </div>
     );
   }
@@ -324,53 +362,32 @@ export default function StudentDashboard() {
   const termGpaTier =
     dashboard?.term_gpa !== null && dashboard?.term_gpa !== undefined
       ? dashboard.term_gpa <= 1.5
-        ? 'Excellent / Very Good'
+        ? 'Excellent'
         : dashboard.term_gpa <= 2.25
-          ? 'Good Standing'
+          ? 'Good'
           : dashboard.term_gpa <= 3.0
-            ? 'Passing Standing'
-            : 'At Risk / Needs Recovery'
+            ? 'Passing'
+            : 'Below passing'
       : 'No grades yet';
 
   return (
     <div className="space-y-6">
-      {/* Live Feedback Banner */}
-      {feedback && (
-        <div
-          role={feedback.type === 'error' ? 'alert' : 'status'}
-          aria-live="polite"
-          className={`flex items-center justify-between gap-3 rounded-lg border-2 p-4 text-base font-semibold ${
-            feedback.type === 'error'
-              ? 'border-red-400 bg-red-50 text-red-950'
-              : 'border-emerald-400 bg-emerald-50 text-emerald-950'
-          }`}
-        >
-          <span>{feedback.text}</span>
-          <button
-            type="button"
-            onClick={() => setFeedback(null)}
-            className="btn-secondary !px-3 text-sm"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
-
       {/* KPI Summary Cards */}
-      <section aria-label="Term academic summary" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <section aria-label="Your term at a glance" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="card border-t-4 border-t-maroon-700 p-5">
           <p className="text-sm font-bold uppercase tracking-wide text-stone-600">
-            Running Term GPA (1.0–5.0)
+            Your GPA this term
           </p>
           <p className="mt-2 text-3xl font-bold text-stone-950">
             {formatGradeValue(dashboard?.term_gpa)}
           </p>
           <p className="mt-1 text-base font-medium text-stone-700">{termGpaTier}</p>
+          <p className="mt-1 text-xs text-stone-600">1.00 is the highest · 3.00 is passing</p>
         </div>
 
         <div className="card border-t-4 border-t-maroon-700 p-5">
           <p className="text-sm font-bold uppercase tracking-wide text-stone-600">
-            Enrolled Subjects
+            Your subjects
           </p>
           <div className="mt-2 flex items-baseline justify-between gap-2">
             <p className="text-3xl font-bold text-stone-950">
@@ -383,49 +400,82 @@ export default function StudentDashboard() {
           {unEnrolledSubjects.length > 0 && (
             <button
               type="button"
-              onClick={() => setShowEnrollPanel((v) => !v)}
-              className="mt-2 text-sm font-bold text-maroon-800 underline hover:text-maroon-950"
+              onClick={() => {
+                const opening = !showEnrollPanel;
+                setShowEnrollPanel(opening);
+                if (opening) jumpTo('catalog-section', { focusId: 'catalog-heading' });
+              }}
+              aria-expanded={showEnrollPanel}
+              aria-controls="catalog-section"
+              className="mt-2 inline-flex min-h-[44px] items-center text-sm font-bold text-maroon-800 underline hover:text-maroon-950"
             >
-              {showEnrollPanel ? 'Hide Subject Catalog' : `+ Enroll in Subject (${unEnrolledSubjects.length})`}
+              {showEnrollPanel ? 'Hide subject list' : `+ Add a subject (${unEnrolledSubjects.length} available)`}
             </button>
           )}
         </div>
 
         <div className="card border-t-4 border-t-maroon-700 p-5">
           <p className="text-sm font-bold uppercase tracking-wide text-stone-600">
-            Early-Warning Alerts
+            Subjects needing attention
           </p>
           <p className="mt-2 text-3xl font-bold text-stone-950">
-            {dashboard?.at_risk_count || 0}
+            {flaggedSubjects.length}
           </p>
           <p className="mt-1 text-base text-stone-700">
-            {dashboard?.at_risk_count > 0
-              ? `${dashboard.at_risk_count} at-risk, ${dashboard.watch_count || 0} on watch`
-              : `${dashboard?.watch_count || 0} watch notices · All passing`}
+            {flaggedSubjects.length > 0
+              ? `${dashboard.at_risk_count || 0} at risk · ${dashboard.watch_count || 0} to keep an eye on`
+              : 'All subjects are on track'}
           </p>
+          {flaggedSubjects.length > 0 && (
+            <button
+              type="button"
+              onClick={() => jumpTo('attention-section', { focusId: 'early-warnings-heading' })}
+              className="mt-1 inline-flex min-h-[44px] items-center gap-1 text-sm font-bold text-maroon-800 underline hover:text-maroon-950"
+            >
+              <ArrowDown className="h-4 w-4" aria-hidden="true" />
+              Show me
+            </button>
+          )}
         </div>
 
         <div className="card border-t-4 border-t-maroon-700 p-5">
           <p className="text-sm font-bold uppercase tracking-wide text-stone-600">
-            Missed / Overdue Items
+            Missed or past-due work
           </p>
           <p className="mt-2 text-3xl font-bold text-stone-950">
             {dashboard?.total_missed_submissions || 0}
           </p>
           <p className="mt-1 text-base text-stone-700">
             {dashboard?.total_missed_submissions > 0
-              ? 'Record overdue scores or consult instructor'
-              : 'All past due assessments recorded'}
+              ? 'Enter the score, or talk to your instructor'
+              : 'Nothing missed. Nice work!'}
           </p>
+          {dashboard?.total_missed_submissions > 0 && (
+            <button
+              type="button"
+              onClick={goToFirstMissedItem}
+              className="mt-1 inline-flex min-h-[44px] items-center gap-1 text-sm font-bold text-maroon-800 underline hover:text-maroon-950"
+            >
+              <ArrowDown className="h-4 w-4" aria-hidden="true" />
+              Show me
+            </button>
+          )}
         </div>
       </section>
 
       {/* Enroll in Subject Drawer */}
       {showEnrollPanel && unEnrolledSubjects.length > 0 && (
-        <section aria-labelledby="catalog-heading" className="card border-maroon-200 bg-maroon-50/40 p-5">
+        <section
+          id="catalog-section"
+          aria-labelledby="catalog-heading"
+          className="card border-maroon-200 bg-maroon-50/40 p-5"
+        >
           <h2 id="catalog-heading" className="text-lg font-bold text-stone-950">
-            Available Term Subjects
+            Subjects you can add
           </h2>
+          <p className="text-sm text-stone-700">
+            Add a subject you are taking so you can track your scores in it.
+          </p>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             {unEnrolledSubjects.map((s) => (
               <div
@@ -437,15 +487,16 @@ export default function StudentDashboard() {
                     {s.code} — {s.title}
                   </p>
                   <p className="text-sm text-stone-700">
-                    {s.term} · {s.units} units · {s.instructor_name || 'TBA'}
+                    {s.term} · {s.units} units · {s.instructor_name || 'Instructor to be announced'}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => handleEnrollSubject(Number(s.subject_id))}
                   className="btn-primary"
+                  aria-label={`Add ${s.code} ${s.title}`}
                 >
-                  Enroll
+                  Add
                 </button>
               </div>
             ))}
@@ -456,15 +507,19 @@ export default function StudentDashboard() {
       {/* Proactive Early-Warning Alerts Banner */}
       {flaggedSubjects.length > 0 && (
         <section
+          id="attention-section"
           aria-labelledby="early-warnings-heading"
           className="rounded-lg border-2 border-amber-400 bg-amber-50/80 p-5"
         >
           <div className="flex items-center gap-2.5">
             <AlertTriangle className="h-6 w-6 text-amber-900" aria-hidden="true" />
             <h2 id="early-warnings-heading" className="text-lg font-bold text-stone-950">
-              Early-Warning Action Prompts ({flaggedSubjects.length})
+              Subjects that need your attention ({flaggedSubjects.length})
             </h2>
           </div>
+          <p className="mt-1 text-sm text-stone-800">
+            These are early reminders, not final grades. Open the planner to see what scores would get you back on track.
+          </p>
           <div className="mt-3 space-y-3">
             {flaggedSubjects.map((subj) => (
               <div
@@ -482,14 +537,14 @@ export default function StudentDashboard() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    setSelectedSubjectId(subj.subject_id);
-                    setActiveTab('planner');
-                  }}
+                  onClick={() =>
+                    goTo({ subjectId: subj.subject_id, tab: 'planner', focusId: 'planner-heading' })
+                  }
                   className="btn-primary"
+                  aria-label={`See what scores I need in ${subj.subject_code}`}
                 >
                   <Target className="h-4 w-4" aria-hidden="true" />
-                  <span>Open Target Planner</span>
+                  <span>See what scores I need</span>
                 </button>
               </div>
             ))}
@@ -502,10 +557,10 @@ export default function StudentDashboard() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 id="subjects-heading" className="text-xl font-bold text-maroon-900 font-serif">
-              Your Enrolled Subjects
+              Your subjects
             </h2>
             <p className="text-sm font-medium text-stone-700">
-              Select a subject card to record scores, plan your target grade, or inspect grade trends.
+              Choose a subject to enter scores, set a grade goal or see your progress.
             </p>
           </div>
           {(dashboard?.available_terms?.length || 0) > 1 && (
@@ -533,17 +588,20 @@ export default function StudentDashboard() {
         {(!dashboard?.subjects || dashboard.subjects.length === 0) ? (
           <div className="card mt-3 p-8 text-center">
             <BookOpen className="mx-auto h-10 w-10 text-maroon-700" aria-hidden="true" />
-            <h3 className="mt-3 text-lg font-bold text-stone-950">No subjects enrolled yet</h3>
+            <h3 className="mt-3 text-lg font-bold text-stone-950">You have no subjects yet</h3>
             <p className="mt-1 text-base text-stone-700">
-              Enroll in one of the available term subjects to begin tracking your assessments.
+              Add the subjects you are taking to start tracking your scores.
             </p>
             {unEnrolledSubjects.length > 0 && (
               <button
                 type="button"
-                onClick={() => setShowEnrollPanel(true)}
+                onClick={() => {
+                  setShowEnrollPanel(true);
+                  jumpTo('catalog-section', { focusId: 'catalog-heading' });
+                }}
                 className="btn-primary mt-4"
               >
-                Browse Subject Catalog
+                Add a subject
               </button>
             )}
           </div>
@@ -555,8 +613,9 @@ export default function StudentDashboard() {
                 <button
                   key={subj.enrollment_id}
                   type="button"
-                  onClick={() => setSelectedSubjectId(subj.subject_id)}
+                  onClick={() => goTo({ subjectId: subj.subject_id, focusId: 'workspace-heading' })}
                   aria-pressed={isSelected}
+                  aria-label={`Open ${subj.subject_code} ${subj.subject_title}`}
                   className={`flex flex-col justify-between rounded-lg border-2 p-5 text-left transition ${
                     isSelected
                       ? 'border-maroon-700 bg-white ring-1 ring-maroon-700'
@@ -582,7 +641,7 @@ export default function StudentDashboard() {
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 pt-3">
                       <div>
                         <span className="block text-xs font-bold uppercase tracking-wider text-stone-600">
-                          Running Standing
+                          Current grade
                         </span>
                         <div className="mt-1">
                           <GradeBadge
@@ -594,15 +653,15 @@ export default function StudentDashboard() {
                       </div>
                       <div className="text-right">
                         <span className="block text-xs font-bold uppercase tracking-wider text-stone-600">
-                          Target Goal
+                          Your goal
                         </span>
                         <span className="mt-1 inline-block text-base font-bold text-maroon-900">
                           {subj.saved_target_grade
                             ? `Grade ${subj.saved_target_grade.toFixed(2)}`
-                            : 'Not set'}
+                            : 'Not set yet'}
                         </span>
                         <span className="block text-xs text-stone-600">
-                          {subj.completed_assessments_count} recorded · {subj.remaining_assessments_count} remaining
+                          {subj.completed_assessments_count} done · {subj.remaining_assessments_count} to go
                         </span>
                       </div>
                     </div>
@@ -617,6 +676,7 @@ export default function StudentDashboard() {
       {/* Selected Subject Workspace */}
       {selectedSubject && (
         <section
+          id="subject-workspace"
           aria-labelledby="workspace-heading"
           className="rounded-lg border border-stone-200 bg-white p-5 sm:p-6"
         >
@@ -631,8 +691,9 @@ export default function StudentDashboard() {
                 </h2>
               </div>
               <p className="mt-1 text-base text-stone-700">
-                {selectedSubject.term} · Instructor: <strong>{selectedSubject.instructor_name}</strong> · Active Graded Weight:{' '}
-                <strong>{selectedSubject.active_weight_percent}%</strong> of 100%
+                {selectedSubject.term} · Instructor: <strong>{selectedSubject.instructor_name}</strong> ·{' '}
+                <strong>{selectedSubject.completed_assessments_count}</strong> of{' '}
+                {selectedSubject.completed_assessments_count + selectedSubject.remaining_assessments_count} items have scores
               </p>
             </div>
 
@@ -646,48 +707,36 @@ export default function StudentDashboard() {
             </div>
           </div>
 
-          {/* Workspace Navigation Tabs */}
+          {/* Workspace Navigation Tabs (arrow keys move between tabs) */}
           <div
+            id="subject-tabs"
             role="tablist"
-            aria-label="Subject tracking views"
+            aria-label="What do you want to do in this subject?"
             className="mt-5 flex flex-wrap gap-2 border-b border-stone-200 pb-4"
           >
-            <button
-              id="tab-assessments"
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'assessments'}
-              aria-controls="panel-assessments"
-              onClick={() => setActiveTab('assessments')}
-              className={activeTab === 'assessments' ? 'btn-primary' : 'btn-secondary'}
-            >
-              <ClipboardList className="h-4 w-4" aria-hidden="true" />
-              <span>Assessments &amp; Scores</span>
-            </button>
-            <button
-              id="tab-planner"
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'planner'}
-              aria-controls="panel-planner"
-              onClick={() => setActiveTab('planner')}
-              className={activeTab === 'planner' ? 'btn-primary' : 'btn-secondary'}
-            >
-              <Target className="h-4 w-4" aria-hidden="true" />
-              <span>Target Grade Planner</span>
-            </button>
-            <button
-              id="tab-trend"
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'trend'}
-              aria-controls="panel-trend"
-              onClick={() => setActiveTab('trend')}
-              className={activeTab === 'trend' ? 'btn-primary' : 'btn-secondary'}
-            >
-              <TrendingUp className="h-4 w-4" aria-hidden="true" />
-              <span>Grade Trend Chart</span>
-            </button>
+            {[
+              { key: 'assessments', icon: ClipboardList, label: 'My Scores' },
+              { key: 'planner', icon: Target, label: 'Target Grade Planner' },
+              { key: 'trend', icon: TrendingUp, label: 'Progress Chart' }
+            ].map(({ key, icon: Icon, label }) => (
+              <button
+                key={key}
+                id={`tab-${key}`}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === key}
+                aria-controls={`panel-${key}`}
+                tabIndex={activeTab === key ? 0 : -1}
+                onClick={() => openTab(key)}
+                onKeyDown={(e) =>
+                  handleTabKeyDown(e, TAB_KEYS, key, setActiveTab, (k) => `tab-${k}`)
+                }
+                className={activeTab === key ? 'btn-primary' : 'btn-secondary'}
+              >
+                <Icon className="h-4 w-4" aria-hidden="true" />
+                <span>{label}</span>
+              </button>
+            ))}
           </div>
 
           {/* TAB 1: Assessments & Score Tracker */}
@@ -700,33 +749,40 @@ export default function StudentDashboard() {
             >
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-base text-stone-700">
-                  Enter or update your quiz, laboratory, project, and exam scores below. Standing recalculates automatically.
+                  Type your score and press <strong>Save</strong>. Your grade updates right away.
                 </p>
                 <button
                   type="button"
-                  onClick={() => setShowAddAssess((v) => !v)}
+                  onClick={() => {
+                    const opening = !showAddAssess;
+                    setShowAddAssess(opening);
+                    if (opening) jumpTo('add-item-form', { focusId: 'new-title' });
+                  }}
+                  aria-expanded={showAddAssess}
+                  aria-controls="add-item-form"
                   className="btn-secondary"
                 >
                   <Plus className="h-4 w-4 text-maroon-700" aria-hidden="true" />
-                  <span>{showAddAssess ? 'Cancel' : 'Add Personal Assessment'}</span>
+                  <span>{showAddAssess ? 'Cancel' : 'Add my own item'}</span>
                 </button>
               </div>
 
               {showAddAssess && (
                 <form
+                  id="add-item-form"
                   onSubmit={handleAddPersonalAssessment}
                   className="rounded-lg border-2 border-maroon-200 bg-maroon-50/50 p-5"
                 >
                   <h3 className="text-lg font-bold text-stone-950">
-                    Add Personal Self-Tracked Assessment
+                    Add your own item to track
                   </h3>
                   <p className="mt-1 text-sm text-stone-700">
-                    Log an additional quiz, lab, project, or exam item under one of this subject&apos;s weighted components.
+                    For work that is not listed yet, like a surprise quiz. It counts toward your grade here, and only you can see it.
                   </p>
                   <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
                     <div>
                       <label htmlFor="new-comp" className="block text-sm font-bold text-stone-900">
-                        Component
+                        Counts under
                       </label>
                       <select
                         id="new-comp"
@@ -746,7 +802,7 @@ export default function StudentDashboard() {
                     </div>
                     <div className="sm:col-span-2 lg:col-span-1">
                       <label htmlFor="new-title" className="block text-sm font-bold text-stone-900">
-                        Assessment Title
+                        Name
                       </label>
                       <input
                         id="new-title"
@@ -760,7 +816,7 @@ export default function StudentDashboard() {
                     </div>
                     <div>
                       <label htmlFor="new-max" className="block text-sm font-bold text-stone-900">
-                        Max Score
+                        Highest possible score
                       </label>
                       <input
                         id="new-max"
@@ -782,7 +838,7 @@ export default function StudentDashboard() {
                         type="number"
                         min="0"
                         step="0.5"
-                        placeholder="Leave blank if upcoming"
+                        placeholder="Leave blank if not taken yet"
                         value={newAssess.raw_score}
                         onChange={(e) => setNewAssess((p) => ({ ...p, raw_score: e.target.value }))}
                         className="input-field mt-1"
@@ -803,7 +859,7 @@ export default function StudentDashboard() {
                   </div>
                   <div className="mt-4 flex justify-end gap-2">
                     <button type="submit" className="btn-primary">
-                      Save Assessment
+                      Add item
                     </button>
                   </div>
                 </form>
@@ -819,16 +875,16 @@ export default function StudentDashboard() {
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="text-lg font-bold text-stone-950">{comp.name}</h3>
                         <span className="rounded-md bg-gold-100 px-2.5 py-0.5 text-sm font-bold text-maroon-900">
-                          Weight: {comp.weight_percent}%
+                          {comp.weight_percent}% of your grade
                         </span>
                       </div>
                       <p className="text-sm text-stone-700">
-                        Earned {comp.earned_points} / {comp.graded_max_points} graded pts (
-                        {comp.graded_count} recorded, {comp.remaining_count} remaining)
+                        {comp.earned_points} of {comp.graded_max_points} points so far · {comp.graded_count} done,{' '}
+                        {comp.remaining_count} to go
                       </p>
                     </div>
                     <div className="text-right">
-                      <span className="text-sm font-bold text-stone-600">Component Average: </span>
+                      <span className="text-sm font-bold text-stone-600">Your average: </span>
                       <span className="text-lg font-bold text-stone-950">
                         {comp.running_percent !== null ? `${comp.running_percent.toFixed(1)}%` : '—'}
                       </span>
@@ -837,7 +893,7 @@ export default function StudentDashboard() {
 
                   {comp.assessments.length === 0 ? (
                     <p className="p-4 text-base text-stone-600">
-                      No assessments listed in this component yet.
+                      Nothing has been posted here yet.
                     </p>
                   ) : (
                     <div className="divide-y divide-stone-200">
@@ -854,6 +910,7 @@ export default function StudentDashboard() {
                         return (
                           <div
                             key={a.assessment_id}
+                            id={`item-${a.assessment_id}`}
                             className="flex flex-wrap items-center justify-between gap-4 p-4 hover:bg-stone-50/70"
                           >
                             <div className="min-w-[220px] flex-1">
@@ -863,7 +920,7 @@ export default function StudentDashboard() {
                                 </span>
                                 {a.student_owner_id && (
                                   <span className="rounded bg-stone-200 px-2 py-0.5 text-xs font-bold text-stone-800">
-                                    Personal Item
+                                    Added by you
                                   </span>
                                 )}
                                 {a.score_locked && (
@@ -875,13 +932,13 @@ export default function StudentDashboard() {
                                 {a.status === 'missing' && (
                                   <span className="inline-flex items-center gap-1 rounded-full border border-red-400 bg-red-50 px-2.5 py-0.5 text-xs font-bold text-red-950">
                                     <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                                    Missed Submission (0/{a.max_score})
+                                    Missed (0 points)
                                   </span>
                                 )}
                                 {a.is_overdue_unrecorded && (
                                   <span className="inline-flex items-center gap-1 rounded-full border border-amber-400 bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-950">
                                     <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-                                    Overdue — Record Score
+                                    Past due: enter your score
                                   </span>
                                 )}
                                 {a.status === 'submitted' && (
@@ -892,8 +949,8 @@ export default function StudentDashboard() {
                                 )}
                               </div>
                               <p className="mt-0.5 text-sm text-stone-700">
-                                Max Score: <strong>{a.max_score}</strong>
-                                {a.due_date ? ` · Due: ${a.due_date}` : ''}
+                                Out of <strong>{a.max_score}</strong>
+                                {a.due_date ? ` · Due ${formatDate(a.due_date)}` : ''}
                               </p>
                             </div>
 
@@ -936,6 +993,7 @@ export default function StudentDashboard() {
                               >
                                 <Save className="h-4 w-4" aria-hidden="true" />
                                 <span>Save</span>
+                                <span className="sr-only"> score for {a.title}</span>
                               </button>
 
                               {a.status !== 'missing' ? (
@@ -944,9 +1002,10 @@ export default function StudentDashboard() {
                                   disabled={isBusy}
                                   onClick={() => handleSaveScore(a, 'missing')}
                                   className="btn-danger !px-3 text-sm"
-                                  title="Mark this assessment as a missed submission (0 points)"
+                                  title="Use this if you did not submit it. It counts as 0 points."
+                                  aria-label={`I missed ${a.title}. Count it as 0 points.`}
                                 >
-                                  Mark Missed
+                                  I missed this
                                 </button>
                               ) : (
                                 <button
@@ -954,8 +1013,9 @@ export default function StudentDashboard() {
                                   disabled={isBusy}
                                   onClick={() => handleSaveScore(a, 'pending')}
                                   className="btn-secondary !px-3 text-sm"
+                                  aria-label={`Undo missed for ${a.title}`}
                                 >
-                                  Reset
+                                  Undo missed
                                 </button>
                               )}
 
@@ -964,7 +1024,7 @@ export default function StudentDashboard() {
                                   type="button"
                                   onClick={() => handleDeletePersonalAssessment(a.assessment_id)}
                                   className="btn-secondary !px-2.5 text-red-800 hover:bg-red-50"
-                                  aria-label={`Delete personal assessment ${a.title}`}
+                                  aria-label={`Delete ${a.title}`}
                                 >
                                   <Trash2 className="h-4 w-4" aria-hidden="true" />
                                 </button>
@@ -993,13 +1053,13 @@ export default function StudentDashboard() {
                 {/* Target Grade Form */}
                 <form
                   onSubmit={handleSaveTargetGrade}
-                  className="rounded-lg border border-stone-200 bg-stone-50 p-5 lg:col-span-5"
+                  className="min-w-0 rounded-lg border border-stone-200 bg-stone-50 p-5 lg:col-span-5"
                 >
-                  <h3 className="text-lg font-bold text-stone-950">
-                    Set Your Target Subject Grade
+                  <h3 id="planner-heading" className="text-lg font-bold text-stone-950">
+                    What grade are you aiming for?
                   </h3>
                   <p className="mt-1 text-base text-stone-700">
-                    Choose your goal on the university 1.00–3.00 passing scale to calculate the exact scores you need in remaining assessments.
+                    Pick a goal and we will show the scores you need on the work that is left.
                   </p>
 
                   <div className="mt-4">
@@ -1007,7 +1067,7 @@ export default function StudentDashboard() {
                       htmlFor="target-grade-select"
                       className="block text-base font-bold text-stone-900"
                     >
-                      Target Numerical Grade
+                      Your goal
                     </label>
                     <select
                       id="target-grade-select"
@@ -1017,7 +1077,7 @@ export default function StudentDashboard() {
                     >
                       {(dashboard?.target_grade_options || []).map((opt) => (
                         <option key={opt.grade} value={opt.grade.toFixed(2)}>
-                          {opt.grade.toFixed(2)} — {opt.label} (Requires ≥ {opt.minPercent}%)
+                          {opt.grade.toFixed(2)} · {opt.label} ({opt.minPercent}% or higher)
                         </option>
                       ))}
                     </select>
@@ -1025,24 +1085,24 @@ export default function StudentDashboard() {
 
                   <button type="submit" className="btn-primary mt-4 w-full">
                     <Target className="h-4 w-4" aria-hidden="true" />
-                    <span>Calculate &amp; Save Target Grade</span>
+                    <span>Save my goal</span>
                   </button>
 
                   <dl className="mt-5 space-y-2 border-t border-stone-200 pt-4 text-base">
                     <div className="flex justify-between">
-                      <dt className="text-stone-700">Locked Final Contribution:</dt>
+                      <dt className="text-stone-700">Points you have already earned:</dt>
                       <dd className="font-bold text-stone-950">
                         {selectedSubject.target_plan.locked_percent}%
                       </dd>
                     </div>
                     <div className="flex justify-between">
-                      <dt className="text-stone-700">Remaining Open Weight:</dt>
+                      <dt className="text-stone-700">Points still up for grabs:</dt>
                       <dd className="font-bold text-stone-950">
                         {selectedSubject.target_plan.remaining_weight_percent}%
                       </dd>
                     </div>
                     <div className="flex justify-between">
-                      <dt className="text-stone-700">Best Achievable Standing:</dt>
+                      <dt className="text-stone-700">Best grade still possible:</dt>
                       <dd className="font-bold text-maroon-900">
                         {selectedSubject.target_plan.best_possible_grade?.toFixed(2)} (
                         {selectedSubject.target_plan.max_possible_percent}%)
@@ -1052,7 +1112,7 @@ export default function StudentDashboard() {
                 </form>
 
                 {/* Required Scores Output */}
-                <div className="space-y-4 lg:col-span-7">
+                <div className="min-w-0 space-y-4 lg:col-span-7">
                   <div
                     className={`rounded-lg border-2 p-5 ${
                       selectedSubject.target_plan.status === 'unreachable'
@@ -1063,25 +1123,27 @@ export default function StudentDashboard() {
                     }`}
                   >
                     <p className="text-sm font-bold uppercase tracking-wider">
-                      Target Grade {selectedSubject.target_plan.target_grade.toFixed(2)} Feasibility
+                      Can you reach {selectedSubject.target_plan.target_grade.toFixed(2)}?
                     </p>
                     <p className="mt-1 text-2xl font-bold">
                       {selectedSubject.target_plan.status === 'secured'
-                        ? 'Target Already Secured!'
+                        ? 'Yes! You have already reached it.'
                         : selectedSubject.target_plan.status === 'unreachable'
-                          ? `Out of Reach (${selectedSubject.target_plan.required_average_percent}% needed)`
-                          : `Need ${selectedSubject.target_plan.required_average_percent}% Average on Remaining Items`}
+                          ? 'Not anymore this term'
+                          : selectedSubject.target_plan.status === 'no_remaining_assessments'
+                            ? 'No work left to raise your grade'
+                            : `Yes, if you average ${selectedSubject.target_plan.required_average_percent}% on what is left`}
                     </p>
                     <p className="mt-2 text-base">{selectedSubject.target_plan.message}</p>
                   </div>
 
                   <div className="rounded-lg border border-stone-200 bg-white p-5">
                     <h4 className="text-lg font-bold text-stone-950">
-                      Scores Needed in Remaining Assessments
+                      Scores you need on what is left
                     </h4>
                     {selectedSubject.target_plan.required_assessments.length === 0 ? (
                       <p className="mt-2 text-base text-stone-700">
-                        There are no remaining ungraded assessments in this subject.
+                        Every item in this subject already has a score.
                       </p>
                     ) : (
                       <div className="mt-3 overflow-x-auto">
@@ -1089,13 +1151,13 @@ export default function StudentDashboard() {
                           <thead>
                             <tr className="border-b-2 border-stone-200 bg-stone-50">
                               <th scope="col" className="px-3 py-2.5 font-bold">
-                                Assessment
+                                Item
                               </th>
                               <th scope="col" className="px-3 py-2.5 font-bold">
-                                Component
+                                Part of grade
                               </th>
                               <th scope="col" className="px-3 py-2.5 font-bold">
-                                Minimum Needed Score
+                                Score you need
                               </th>
                             </tr>
                           </thead>
@@ -1106,7 +1168,7 @@ export default function StudentDashboard() {
                                   {req.title}
                                   {req.due_date && (
                                     <span className="block text-xs font-normal text-stone-600">
-                                      Due {req.due_date}
+                                      Due {formatDate(req.due_date)}
                                     </span>
                                   )}
                                 </td>
@@ -1115,8 +1177,8 @@ export default function StudentDashboard() {
                                 </td>
                                 <td className="px-3 py-2.5 font-bold text-maroon-900">
                                   {req.needed_raw_score !== null
-                                    ? `${req.needed_raw_score} / ${req.max_score} (${req.needed_percent}%)`
-                                    : `Exceeds max (${req.max_score})`}
+                                    ? `${req.needed_raw_score} out of ${req.max_score}`
+                                    : `More than ${req.max_score} (not possible)`}
                                 </td>
                               </tr>
                             ))}
@@ -1136,15 +1198,15 @@ export default function StudentDashboard() {
                       <Sliders className="h-5 w-5 text-maroon-700" aria-hidden="true" />
                       <div>
                         <h4 className="text-lg font-bold text-stone-950">
-                          Interactive &ldquo;What-If&rdquo; Score Simulator
+                          Try &ldquo;what if&rdquo; scores
                         </h4>
                         <p className="text-sm text-stone-700">
-                          Adjust hypothetical scores on remaining assessments to see your projected final grade.
+                          Slide each bar to a score you think you can get. Nothing is saved; it only shows the final grade you would end up with.
                         </p>
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="text-sm font-bold text-stone-700">Projected Final:</span>
+                      <span className="text-sm font-bold text-stone-700">Your final grade would be:</span>
                       <GradeBadge
                         size="lg"
                         grade={whatIfProjection.grade}
@@ -1189,6 +1251,7 @@ export default function StudentDashboard() {
                                 [item.assessment_id]: Number(e.target.value)
                               }))
                             }
+                            aria-valuetext={`${val} out of ${item.max_score}`}
                             className="mt-3 h-3 w-full cursor-pointer accent-maroon-700"
                           />
                         </div>
@@ -1209,22 +1272,24 @@ export default function StudentDashboard() {
               className="mt-6 space-y-5"
             >
               <div>
-                <h3 className="text-lg font-bold text-stone-950">
-                  Chronological Running Standing Trend
+                <h3 id="trend-heading" className="text-lg font-bold text-stone-950">
+                  How your grade has changed
                 </h3>
                 <p className="text-base text-stone-700">
-                  Tracks how each recorded assessment shifted your cumulative weighted standing relative to the 60% (3.00) passing mark.
+                  Each point is a score you entered, in date order. The dashed line is the passing mark (60%, grade 3.00).
                 </p>
               </div>
               <GradeTrendChart
                 trend={selectedSubject.trend}
                 summary={selectedSubject.trend_summary}
-                title={`Running grade trend chart for ${selectedSubject.subject_code}`}
+                title={`Grade progress chart for ${selectedSubject.subject_code}`}
               />
             </div>
           )}
         </section>
       )}
+
+      <Toast feedback={feedback} onClose={() => setFeedback(null)} />
     </div>
   );
 }

@@ -9,14 +9,27 @@ import {
   Save,
   Trash2,
   TrendingUp,
-  Users
+  Users,
+  ArrowDown
 } from 'lucide-react';
 import { apiRequest } from '../lib/api.js';
+import { jumpTo, handleTabKeyDown, formatDate } from '../lib/navigation.js';
+import Toast from '../components/Toast.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import RiskBadge from '../components/RiskBadge.jsx';
 import GradeBadge from '../components/GradeBadge.jsx';
 import GradeTrendChart from '../components/GradeTrendChart.jsx';
 import ClassDistributionChart from '../components/ClassDistributionChart.jsx';
+
+const TAB_KEYS = ['roster', 'criteria'];
+
+const STATUS_TEXT = {
+  submitted: 'Has a score',
+  missing: 'Missed (0 points)',
+  overdue: 'Past due, no score',
+  pending: 'No score yet',
+  excused: 'Excused'
+};
 
 export default function InstructorDashboard() {
   const { user } = useAuth();
@@ -109,11 +122,27 @@ export default function InstructorDashboard() {
     return list.filter((item) => item.risk.risk_level === riskFilter);
   }, [data, riskFilter]);
 
+  // Opens a student's progress and scores, and takes the user straight there
   const handleInspectStudent = (enrollment) => {
     setSelectedSubjectId(enrollment.subject_id);
     setSelectedEnrollmentId(enrollment.enrollment_id);
     setActiveTab('roster');
-    document.getElementById('student-inspector-panel')?.scrollIntoView({ behavior: 'smooth' });
+    jumpTo('student-detail', { focusId: 'student-detail-heading' });
+  };
+
+  const openClass = (subjectId) => {
+    setSelectedSubjectId(subjectId);
+    jumpTo('class-workspace', { focusId: 'class-heading' });
+  };
+
+  const openTab = (tab) => {
+    setActiveTab(tab);
+    jumpTo('class-tabs', { focusId: `inst-tab-${tab}`, highlight: false });
+  };
+
+  const showRiskGroup = (level) => {
+    setRiskFilter(level);
+    jumpTo('at-risk-section', { focusId: 'at-risk-heading' });
   };
 
   const handleSaveStudentScore = async (studentId, assessment, customStatus = 'submitted') => {
@@ -138,7 +167,7 @@ export default function InstructorDashboard() {
         { method: 'PUT', body }
       );
       await loadDashboard();
-      setFeedback({ type: 'success', text: `Updated score for ${assessment.title}.` });
+      setFeedback({ type: 'success', text: `Score saved for ${assessment.title}.` });
     } catch (err) {
       setFeedback({ type: 'error', text: err.message });
     }
@@ -159,7 +188,7 @@ export default function InstructorDashboard() {
       });
       setCompForm({ name: '', category: 'quiz', weight_percent: '20' });
       await loadDashboard();
-      setFeedback({ type: 'success', text: 'Grading component added.' });
+      setFeedback({ type: 'success', text: 'Part of the grade added.' });
     } catch (err) {
       setFeedback({ type: 'error', text: err.message });
     }
@@ -179,7 +208,7 @@ export default function InstructorDashboard() {
         }
       });
       await loadDashboard();
-      setFeedback({ type: 'success', text: `Updated ${comp.name} weight to ${nextWeight}%.` });
+      setFeedback({ type: 'success', text: `${comp.name} is now ${nextWeight}% of the grade.` });
     } catch (err) {
       setFeedback({ type: 'error', text: err.message });
     }
@@ -188,7 +217,7 @@ export default function InstructorDashboard() {
   const handleDeleteComponent = async (comp) => {
     if (
       !window.confirm(
-        `Delete grading component "${comp.name}"? All assessments and scores under it will also be removed.`
+        `Delete "${comp.name}"? Every quiz, lab or exam under it, and all student scores for them, will be deleted too.`
       )
     ) {
       return;
@@ -197,7 +226,7 @@ export default function InstructorDashboard() {
     try {
       await apiRequest(`/instructor/components/${comp.component_id}`, { method: 'DELETE' });
       await loadDashboard();
-      setFeedback({ type: 'success', text: 'Grading component removed.' });
+      setFeedback({ type: 'success', text: `${comp.name} deleted.` });
     } catch (err) {
       setFeedback({ type: 'error', text: err.message });
     }
@@ -219,7 +248,7 @@ export default function InstructorDashboard() {
       });
       setAssessForm((prev) => ({ ...prev, title: '' }));
       await loadDashboard();
-      setFeedback({ type: 'success', text: 'Class assessment published.' });
+      setFeedback({ type: 'success', text: 'Posted to the class. Students can see it now.' });
     } catch (err) {
       setFeedback({ type: 'error', text: err.message });
     }
@@ -228,7 +257,7 @@ export default function InstructorDashboard() {
   const handleDeleteAssessment = async (assessment) => {
     if (
       !window.confirm(
-        `Delete class assessment "${assessment.title}" and all recorded student scores for it?`
+        `Delete "${assessment.title}" and every student's score for it?`
       )
     ) {
       return;
@@ -237,7 +266,7 @@ export default function InstructorDashboard() {
     try {
       await apiRequest(`/instructor/assessments/${assessment.assessment_id}`, { method: 'DELETE' });
       await loadDashboard();
-      setFeedback({ type: 'success', text: 'Assessment removed.' });
+      setFeedback({ type: 'success', text: `${assessment.title} deleted.` });
     } catch (err) {
       setFeedback({ type: 'error', text: err.message });
     }
@@ -246,7 +275,7 @@ export default function InstructorDashboard() {
   if (loading && !data) {
     return (
       <div role="status" className="card p-8 text-center text-lg font-semibold text-stone-700">
-        Loading class performance summaries and early-warning roster…
+        Loading your classes…
       </div>
     );
   }
@@ -262,16 +291,16 @@ export default function InstructorDashboard() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-maroon-900 font-serif">
-            Instructor &amp; Academic Adviser Dashboard
+            Your classes
           </h1>
           <p className="text-base text-stone-700">
-            Monitor class performance summaries, early-warning at-risk students, and per-student grade trends.
+            See how your classes are doing, find students who may need help, and enter scores.
           </p>
         </div>
 
         <div
           role="group"
-          aria-label="Instructor or Adviser scope"
+          aria-label="Which subjects to show"
           className="flex flex-wrap gap-2"
         >
           <button
@@ -281,7 +310,7 @@ export default function InstructorDashboard() {
             className={viewMode === 'assigned' ? 'btn-primary' : 'btn-secondary'}
           >
             <BookOpen className="h-4 w-4" aria-hidden="true" />
-            <span>My Assigned Classes</span>
+            <span>My classes</span>
           </button>
           <button
             type="button"
@@ -290,101 +319,88 @@ export default function InstructorDashboard() {
             className={viewMode === 'adviser' ? 'btn-primary' : 'btn-secondary'}
           >
             <Users className="h-4 w-4" aria-hidden="true" />
-            <span>Adviser View (All Subjects)</span>
+            <span>All subjects (adviser view)</span>
           </button>
         </div>
       </div>
 
-      {feedback && (
-        <div
-          role={feedback.type === 'error' ? 'alert' : 'status'}
-          aria-live="polite"
-          className={`flex items-center justify-between gap-3 rounded-lg border-2 p-4 text-base font-semibold ${
-            feedback.type === 'error'
-              ? 'border-red-400 bg-red-50 text-red-950'
-              : 'border-emerald-400 bg-emerald-50 text-emerald-950'
-          }`}
-        >
-          <span>{feedback.text}</span>
-          <button
-            type="button"
-            onClick={() => setFeedback(null)}
-            className="btn-secondary !px-3 text-sm"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
-
-      {/* KPI Summary Cards */}
-      <section aria-label="Class and advising summary metrics" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* KPI Summary Cards (each risk card opens that group in the list below) */}
+      <section aria-label="Summary" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="card border-t-4 border-t-maroon-700 p-5">
           <p className="text-sm font-bold uppercase tracking-wide text-stone-600">
-            Subjects Monitored
+            Subjects shown
           </p>
           <p className="mt-2 text-3xl font-bold text-stone-950">
             {data?.total_subjects || 0}
           </p>
           <p className="mt-1 text-base text-stone-700">
-            {data?.total_unique_students || 0} unique students enrolled
+            {data?.total_unique_students || 0} students in total
           </p>
         </div>
 
-        <div className="card border-t-4 border-t-red-700 p-5">
-          <p className="text-sm font-bold uppercase tracking-wide text-red-900">
-            High-Risk Alerts
-          </p>
-          <p className="mt-2 text-3xl font-bold text-red-900">
-            {data?.high_risk_alerts_count || 0}
-          </p>
-          <p className="mt-1 text-base text-stone-700">
-            Failing (&lt;60%) or 3+ missed submissions
-          </p>
-        </div>
-
-        <div className="card border-t-4 border-t-gold-400 p-5">
-          <p className="text-sm font-bold uppercase tracking-wide text-amber-900">
-            Moderate-Risk Alerts
-          </p>
-          <p className="mt-2 text-3xl font-bold text-amber-900">
-            {data?.medium_risk_alerts_count || 0}
-          </p>
-          <p className="mt-1 text-base text-stone-700">
-            Grades 2.75–3.00 or repeated missed items
-          </p>
-        </div>
-
-        <div className="card border-t-4 border-t-maroon-700 p-5">
-          <p className="text-sm font-bold uppercase tracking-wide text-stone-600">
-            Watch Notices
-          </p>
-          <p className="mt-2 text-3xl font-bold text-stone-950">
-            {data?.watch_alerts_count || 0}
-          </p>
-          <p className="mt-1 text-base text-stone-700">
-            Single overdue item or below target goal
-          </p>
-        </div>
+        {[
+          {
+            level: 'high',
+            title: 'High risk',
+            count: data?.high_risk_alerts_count || 0,
+            help: 'Failing (below 60%) or 3 or more missed items',
+            border: 'border-t-red-700',
+            color: 'text-red-900'
+          },
+          {
+            level: 'medium',
+            title: 'At risk',
+            count: data?.medium_risk_alerts_count || 0,
+            help: 'Grade 2.75 to 3.00, or 2 missed items',
+            border: 'border-t-gold-400',
+            color: 'text-amber-900'
+          },
+          {
+            level: 'low',
+            title: 'Needs attention',
+            count: data?.watch_alerts_count || 0,
+            help: "1 missed item, or below the student's goal",
+            border: 'border-t-maroon-700',
+            color: 'text-stone-950'
+          }
+        ].map((card) => (
+          <div key={card.level} className={`card border-t-4 ${card.border} p-5`}>
+            <p className={`text-sm font-bold uppercase tracking-wide ${card.color}`}>{card.title}</p>
+            <p className={`mt-2 text-3xl font-bold ${card.color}`}>{card.count}</p>
+            <p className="mt-1 text-base text-stone-700">{card.help}</p>
+            {card.count > 0 && (
+              <button
+                type="button"
+                onClick={() => showRiskGroup(card.level)}
+                className="mt-1 inline-flex min-h-[44px] items-center gap-1 text-sm font-bold text-maroon-800 underline hover:text-maroon-950"
+                aria-label={`Show ${card.title.toLowerCase()} students`}
+              >
+                <ArrowDown className="h-4 w-4" aria-hidden="true" />
+                Show them
+              </button>
+            )}
+          </div>
+        ))}
       </section>
 
       {/* Early-Warning At-Risk Students Table */}
-      <section aria-labelledby="at-risk-heading" className="card p-5 sm:p-6">
+      <section id="at-risk-section" aria-labelledby="at-risk-heading" className="card p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-stone-200 pb-4">
           <div className="flex items-center gap-2.5">
             <AlertTriangle className="h-6 w-6 text-amber-800" aria-hidden="true" />
             <div>
               <h2 id="at-risk-heading" className="text-xl font-bold text-maroon-900 font-serif">
-                Early-Warning At-Risk Student List ({filteredRiskList.length})
+                Students who may need help ({filteredRiskList.length})
               </h2>
               <p className="text-sm text-stone-700">
-                Rule-generated outreach priorities sorted by risk severity and lowest standing.
+                Most serious first. These are early reminders to reach out, not final grades.
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <label htmlFor="risk-filter" className="text-sm font-bold text-stone-800">
-              Filter Risk:
+              Show:
             </label>
             <select
               id="risk-filter"
@@ -392,17 +408,17 @@ export default function InstructorDashboard() {
               onChange={(e) => setRiskFilter(e.target.value)}
               className="input-field !w-auto font-semibold"
             >
-              <option value="all">All Flagged ({data?.at_risk_list?.length || 0})</option>
-              <option value="high">High Risk Only ({data?.high_risk_alerts_count || 0})</option>
-              <option value="medium">Moderate Risk Only ({data?.medium_risk_alerts_count || 0})</option>
-              <option value="low">Watch Notices ({data?.watch_alerts_count || 0})</option>
+              <option value="all">Everyone on this list ({data?.at_risk_list?.length || 0})</option>
+              <option value="high">High risk only ({data?.high_risk_alerts_count || 0})</option>
+              <option value="medium">At risk only ({data?.medium_risk_alerts_count || 0})</option>
+              <option value="low">Needs attention only ({data?.watch_alerts_count || 0})</option>
             </select>
           </div>
         </div>
 
         {filteredRiskList.length === 0 ? (
           <p className="mt-4 text-base text-stone-700">
-            No students match the selected early-warning filter.
+            No students in this group. Choose &ldquo;Everyone on this list&rdquo; to see all.
           </p>
         ) : (
           <div className="mt-4 overflow-x-auto">
@@ -416,16 +432,16 @@ export default function InstructorDashboard() {
                     Subject
                   </th>
                   <th scope="col" className="px-3 py-3 font-bold">
-                    Running Standing
+                    Current grade
                   </th>
                   <th scope="col" className="px-3 py-3 font-bold">
                     Status
                   </th>
                   <th scope="col" className="px-3 py-3 font-bold">
-                    Trigger Reason
+                    Why
                   </th>
                   <th scope="col" className="px-3 py-3 font-bold">
-                    Action
+                    <span className="sr-only">Open</span>
                   </th>
                 </tr>
               </thead>
@@ -464,9 +480,10 @@ export default function InstructorDashboard() {
                         type="button"
                         onClick={() => handleInspectStudent(entry)}
                         className="btn-secondary !px-3 text-sm"
+                        aria-label={`View ${entry.student_name} in ${entry.subject_code}`}
                       >
                         <Eye className="h-4 w-4 text-maroon-700" aria-hidden="true" />
-                        <span>Inspect Trend</span>
+                        <span>View student</span>
                       </button>
                     </td>
                   </tr>
@@ -479,9 +496,14 @@ export default function InstructorDashboard() {
 
       {/* Class Performance Summaries Selector */}
       <section aria-labelledby="classes-heading" className="space-y-4">
-        <h2 id="classes-heading" className="text-xl font-bold text-maroon-900 font-serif">
-          Class Performance Summaries
-        </h2>
+        <div>
+          <h2 id="classes-heading" className="text-xl font-bold text-maroon-900 font-serif">
+            Class overview
+          </h2>
+          <p className="text-sm text-stone-700">
+            Choose a class to see its students, enter scores or change how it is graded.
+          </p>
+        </div>
 
         <div className="grid gap-4 md:grid-cols-2">
           {(data?.subjects || []).map((subj) => {
@@ -490,8 +512,9 @@ export default function InstructorDashboard() {
               <button
                 key={subj.subject_id}
                 type="button"
-                onClick={() => setSelectedSubjectId(subj.subject_id)}
+                onClick={() => openClass(subj.subject_id)}
                 aria-pressed={isSelected}
+                aria-label={`Open ${subj.code} ${subj.title}`}
                 className={`rounded-lg border-2 p-5 text-left transition ${
                   isSelected
                     ? 'border-maroon-700 bg-white ring-1 ring-maroon-700'
@@ -509,13 +532,13 @@ export default function InstructorDashboard() {
                     </p>
                   </div>
                   <span className="rounded-lg border border-stone-200 bg-stone-50 px-3 py-1 text-sm font-bold text-stone-900">
-                    {subj.enrolled_count} Students
+                    {subj.enrolled_count} students
                   </span>
                 </div>
 
                 <div className="mt-4 grid grid-cols-3 gap-2 border-t border-stone-100 pt-3 text-sm">
                   <div>
-                    <span className="block text-stone-600">Class Avg</span>
+                    <span className="block text-stone-600">Class average</span>
                     <strong className="text-base text-stone-950">
                       {subj.average_grade !== null
                         ? `${subj.average_grade.toFixed(2)} (${subj.average_percent}%)`
@@ -523,15 +546,15 @@ export default function InstructorDashboard() {
                     </strong>
                   </div>
                   <div>
-                    <span className="block text-stone-600">Passing Rate</span>
+                    <span className="block text-stone-600">Passing</span>
                     <strong className="text-base text-emerald-900">
                       {subj.passing_rate !== null ? `${subj.passing_rate}%` : '—'}
                     </strong>
                   </div>
                   <div>
-                    <span className="block text-stone-600">At-Risk</span>
+                    <span className="block text-stone-600">May need help</span>
                     <strong className="text-base text-amber-900">
-                      {subj.high_risk_count + subj.medium_risk_count} flagged
+                      {subj.high_risk_count + subj.medium_risk_count} students
                     </strong>
                   </div>
                 </div>
@@ -543,45 +566,52 @@ export default function InstructorDashboard() {
 
       {/* Selected Subject Analytics, Roster Trend Inspector, & Grading Setup */}
       {selectedSubject && (
-        <section className="card p-5 sm:p-6">
+        <section
+          id="class-workspace"
+          aria-labelledby="class-heading"
+          className="card p-5 sm:p-6"
+        >
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-stone-200 pb-4">
             <div>
-              <h2 className="text-2xl font-bold text-maroon-900 font-serif">
+              <h2 id="class-heading" className="text-2xl font-bold text-maroon-900 font-serif">
                 {selectedSubject.code}: {selectedSubject.title}
               </h2>
               <p className="text-base text-stone-700">
-                {selectedSubject.enrolled_count} enrolled students · Passing rate:{' '}
+                {selectedSubject.enrolled_count} students · Passing:{' '}
                 <strong>
                   {selectedSubject.passing_rate !== null ? `${selectedSubject.passing_rate}%` : '—'}
                 </strong>
               </p>
             </div>
 
-            <div className="flex flex-wrap gap-2" role="tablist" aria-label="Class management views">
-              <button
-                id="inst-tab-roster"
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'roster'}
-                aria-controls="inst-panel-roster"
-                onClick={() => setActiveTab('roster')}
-                className={activeTab === 'roster' ? 'btn-primary' : 'btn-secondary'}
-              >
-                <BarChart3 className="h-4 w-4" aria-hidden="true" />
-                <span>Class Roster &amp; Student Trends</span>
-              </button>
-              <button
-                id="inst-tab-criteria"
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'criteria'}
-                aria-controls="inst-panel-criteria"
-                onClick={() => setActiveTab('criteria')}
-                className={activeTab === 'criteria' ? 'btn-primary' : 'btn-secondary'}
-              >
-                <Layers className="h-4 w-4" aria-hidden="true" />
-                <span>Grading Criteria &amp; Assessments</span>
-              </button>
+            <div
+              id="class-tabs"
+              className="flex flex-wrap gap-2"
+              role="tablist"
+              aria-label="What do you want to do in this class?"
+            >
+              {[
+                { key: 'roster', icon: BarChart3, label: 'Students & scores' },
+                { key: 'criteria', icon: Layers, label: 'Grading setup' }
+              ].map(({ key, icon: Icon, label }) => (
+                <button
+                  key={key}
+                  id={`inst-tab-${key}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === key}
+                  aria-controls={`inst-panel-${key}`}
+                  tabIndex={activeTab === key ? 0 : -1}
+                  onClick={() => openTab(key)}
+                  onKeyDown={(e) =>
+                    handleTabKeyDown(e, TAB_KEYS, key, setActiveTab, (k) => `inst-tab-${k}`)
+                  }
+                  className={activeTab === key ? 'btn-primary' : 'btn-secondary'}
+                >
+                  <Icon className="h-4 w-4" aria-hidden="true" />
+                  <span>{label}</span>
+                </button>
+              ))}
             </div>
           </div>
 
@@ -594,7 +624,7 @@ export default function InstructorDashboard() {
             >
               <div>
                 <h3 className="text-lg font-bold text-stone-950">
-                  Class Standing Distribution (1.00–5.00 Scale)
+                  How many students are at each grade
                 </h3>
                 <div className="mt-3">
                   <ClassDistributionChart
@@ -606,12 +636,12 @@ export default function InstructorDashboard() {
 
               {/* Roster + Per-Student Trend Inspector */}
               <div id="student-inspector-panel" className="grid gap-6 lg:grid-cols-12">
-                <div className="lg:col-span-5">
+                <div className="min-w-0 lg:col-span-5">
                   <h3 className="text-lg font-bold text-stone-950">
-                    Enrolled Students ({selectedSubject.students.length})
+                    Students ({selectedSubject.students.length})
                   </h3>
                   <p className="text-sm text-stone-700">
-                    Select any student to inspect their grade trend chart and assessment scores.
+                    Choose a student to see their progress and enter their scores.
                   </p>
 
                   <div className="mt-3 space-y-2.5">
@@ -621,7 +651,10 @@ export default function InstructorDashboard() {
                         <button
                           key={st.enrollment_id}
                           type="button"
-                          onClick={() => setSelectedEnrollmentId(st.enrollment_id)}
+                          onClick={() => {
+                            setSelectedEnrollmentId(st.enrollment_id);
+                            jumpTo('student-detail', { focusId: 'student-detail-heading' });
+                          }}
                           aria-pressed={active}
                           className={`w-full rounded-lg border-2 p-3.5 text-left transition ${
                             active
@@ -641,7 +674,7 @@ export default function InstructorDashboard() {
                           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                             <RiskBadge level={st.risk.risk_level} label={st.risk.badge_label} />
                             <span className="text-xs font-semibold text-stone-700">
-                              {st.missed_submissions_count} missed/overdue
+                              {st.missed_submissions_count} missed or past due
                             </span>
                           </div>
                         </button>
@@ -651,23 +684,26 @@ export default function InstructorDashboard() {
                 </div>
 
                 {/* Selected Student Trend & Gradebook */}
-                <div className="space-y-5 lg:col-span-7">
+                <div id="student-detail" className="min-w-0 space-y-5 lg:col-span-7">
                   {inspectedStudent ? (
                     <div className="rounded-lg border border-stone-200 bg-stone-50/70 p-5">
                       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-stone-200 pb-4">
                         <div>
                           <div className="flex items-center gap-2">
                             <TrendingUp className="h-5 w-5 text-maroon-700" aria-hidden="true" />
-                            <h3 className="text-xl font-bold text-maroon-900 font-serif">
-                              {inspectedStudent.student_name} — Grade Trend &amp; Scores
+                            <h3
+                              id="student-detail-heading"
+                              className="text-xl font-bold text-maroon-900 font-serif"
+                            >
+                              {inspectedStudent.student_name}
                             </h3>
                           </div>
                           <p className="text-sm text-stone-700">
-                            {inspectedStudent.subject_code} · Target Goal:{' '}
+                            Progress and scores in {inspectedStudent.subject_code} · Student&apos;s goal:{' '}
                             <strong>
                               {inspectedStudent.saved_target_grade
                                 ? inspectedStudent.saved_target_grade.toFixed(2)
-                                : 'None set'}
+                                : 'Not set'}
                             </strong>
                           </p>
                         </div>
@@ -687,15 +723,18 @@ export default function InstructorDashboard() {
                         <GradeTrendChart
                           trend={inspectedStudent.trend}
                           summary={inspectedStudent.trend_summary}
-                          title={`Grade trend chart for ${inspectedStudent.student_name} in ${inspectedStudent.subject_code}`}
+                          title={`Grade progress chart for ${inspectedStudent.student_name} in ${inspectedStudent.subject_code}`}
                         />
                       </div>
 
                       {/* Instructor Gradebook Editor */}
                       <div className="mt-5">
-                        <h4 className="text-base font-bold text-stone-950">
-                          Assessment Score Record {canManageSelectedSubject ? '(Editable)' : '(Read-Only Advising View)'}
-                        </h4>
+                        <h4 className="text-base font-bold text-stone-950">Scores</h4>
+                        <p className="text-sm text-stone-700">
+                          {canManageSelectedSubject
+                            ? 'Type a score and press Save. Scores you save are locked, so the student cannot change them.'
+                            : 'View only. Only the instructor of this subject can change scores.'}
+                        </p>
                         <div className="mt-2 space-y-2">
                           {inspectedStudent.components.flatMap((c) =>
                             c.assessments
@@ -716,8 +755,10 @@ export default function InstructorDashboard() {
                                     <div>
                                       <p className="font-bold text-stone-900">{a.title}</p>
                                       <p className="text-xs text-stone-600">
-                                        {c.name} ({c.weight_percent}%) · Max {a.max_score} · Status:{' '}
-                                        <strong>{a.status}</strong>
+                                        {c.name} ({c.weight_percent}% of grade) · Out of {a.max_score} ·{' '}
+                                        <strong>{STATUS_TEXT[a.status] || a.status}</strong>
+                                        {a.status === 'submitted' &&
+                                          (a.score_locked ? ' · Saved by instructor' : ' · Entered by student')}
                                       </p>
                                     </div>
 
@@ -757,6 +798,7 @@ export default function InstructorDashboard() {
                                         >
                                           <Save className="h-4 w-4" aria-hidden="true" />
                                           <span>Save</span>
+                                          <span className="sr-only"> score for {a.title}</span>
                                         </button>
                                         <button
                                           type="button"
@@ -768,13 +810,15 @@ export default function InstructorDashboard() {
                                             )
                                           }
                                           className="btn-danger !px-2.5 text-xs"
+                                          title="The student did not submit this. It counts as 0 points."
+                                          aria-label={`Mark ${a.title} as missed, 0 points`}
                                         >
-                                          Missed
+                                          Mark missed
                                         </button>
                                       </div>
                                     ) : (
                                       <span className="font-bold text-stone-900">
-                                        {a.raw_score !== null ? `${a.raw_score} / ${a.max_score}` : 'Pending'}
+                                        {a.raw_score !== null ? `${a.raw_score} / ${a.max_score}` : 'No score yet'}
                                       </span>
                                     )}
                                   </div>
@@ -786,7 +830,7 @@ export default function InstructorDashboard() {
                     </div>
                   ) : (
                     <div className="rounded-lg border border-dashed border-stone-300 p-6 text-stone-700">
-                      Select an enrolled student on the left to inspect their grade trend.
+                      Choose a student to see their progress and scores.
                     </div>
                   )}
                 </div>
@@ -805,7 +849,7 @@ export default function InstructorDashboard() {
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
                   <h3 className="text-lg font-bold text-stone-950">
-                    Subject Grading Criteria
+                    Parts of the grade
                   </h3>
                   <span
                     className={`rounded-full px-3 py-1 text-sm font-bold ${
@@ -814,9 +858,13 @@ export default function InstructorDashboard() {
                         : 'bg-amber-100 text-amber-950'
                     }`}
                   >
-                    Total Weight: {totalConfiguredWeight}%
+                    Total: {totalConfiguredWeight}%
+                    {Math.abs(totalConfiguredWeight - 100) >= 0.01 ? ' (should be 100%)' : ''}
                   </span>
                 </div>
+                <p className="text-sm text-stone-700">
+                  Each part is a share of the final grade, for example Quizzes 25% and Exams 30%. Together they should add up to 100%.
+                </p>
 
                 <div className="space-y-2">
                   {selectedSubject.grading_components.map((c) => {
@@ -831,14 +879,15 @@ export default function InstructorDashboard() {
                       >
                         <div>
                           <p className="font-bold text-stone-950">{c.name}</p>
-                          <p className="text-xs uppercase text-stone-600">
-                            Category: {c.category} · Weight: <strong>{c.weight_percent}%</strong>
+                          <p className="text-xs text-stone-600">
+                            Type: <span className="capitalize">{c.category}</span> ·{' '}
+                            <strong>{c.weight_percent}% of grade</strong>
                           </p>
                         </div>
                         {canManageSelectedSubject && (
                           <div className="flex items-center gap-2">
                             <label htmlFor={`cw-${c.component_id}`} className="sr-only">
-                              Weight percentage for {c.name}
+                              Share of grade for {c.name}, in percent
                             </label>
                             <input
                               id={`cw-${c.component_id}`}
@@ -859,6 +908,7 @@ export default function InstructorDashboard() {
                               type="button"
                               onClick={() => handleUpdateComponentWeight(c)}
                               className="btn-secondary !px-3 text-sm"
+                              aria-label={`Save share of grade for ${c.name}`}
                             >
                               Save
                             </button>
@@ -866,7 +916,7 @@ export default function InstructorDashboard() {
                               type="button"
                               onClick={() => handleDeleteComponent(c)}
                               className="btn-danger !px-3"
-                              aria-label={`Delete component ${c.name}`}
+                              aria-label={`Delete ${c.name}`}
                             >
                               <Trash2 className="h-4 w-4" aria-hidden="true" />
                             </button>
@@ -882,7 +932,7 @@ export default function InstructorDashboard() {
                     onSubmit={handleAddComponent}
                     className="rounded-lg border border-stone-200 bg-white p-4 space-y-3"
                   >
-                    <h4 className="font-bold text-stone-950">Add Grading Component</h4>
+                    <h4 className="font-bold text-stone-950">Add a part of the grade</h4>
                     <div className="grid gap-3 sm:grid-cols-3">
                       <div>
                         <label htmlFor="c-name" className="block text-sm font-bold text-stone-800">
@@ -900,7 +950,7 @@ export default function InstructorDashboard() {
                       </div>
                       <div>
                         <label htmlFor="c-cat" className="block text-sm font-bold text-stone-800">
-                          Category
+                          Type
                         </label>
                         <select
                           id="c-cat"
@@ -917,7 +967,7 @@ export default function InstructorDashboard() {
                       </div>
                       <div>
                         <label htmlFor="c-w" className="block text-sm font-bold text-stone-800">
-                          Weight (%)
+                          Share of grade (%)
                         </label>
                         <input
                           id="c-w"
@@ -935,7 +985,7 @@ export default function InstructorDashboard() {
                     </div>
                     <button type="submit" className="btn-primary">
                       <Plus className="h-4 w-4" aria-hidden="true" />
-                      <span>Add Component</span>
+                      <span>Add part</span>
                     </button>
                   </form>
                 )}
@@ -943,7 +993,7 @@ export default function InstructorDashboard() {
 
               <div className="space-y-4">
                 <h3 className="text-lg font-bold text-stone-950">
-                  Official Class Assessments ({selectedSubject.class_assessments.length})
+                  Quizzes, labs and exams posted ({selectedSubject.class_assessments.length})
                 </h3>
 
                 <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
@@ -955,8 +1005,8 @@ export default function InstructorDashboard() {
                       <div>
                         <p className="font-bold text-stone-950">{a.title}</p>
                         <p className="text-xs text-stone-700">
-                          {a.component_name} · Max {a.max_score} pts
-                          {a.due_date ? ` · Due ${a.due_date}` : ''}
+                          {a.component_name} · Out of {a.max_score}
+                          {a.due_date ? ` · Due ${formatDate(a.due_date)}` : ''}
                         </p>
                       </div>
                       {canManageSelectedSubject && (
@@ -964,7 +1014,7 @@ export default function InstructorDashboard() {
                           type="button"
                           onClick={() => handleDeleteAssessment(a)}
                           className="btn-danger !px-3"
-                          aria-label={`Delete assessment ${a.title}`}
+                          aria-label={`Delete ${a.title}`}
                         >
                           <Trash2 className="h-4 w-4" aria-hidden="true" />
                         </button>
@@ -978,11 +1028,14 @@ export default function InstructorDashboard() {
                     onSubmit={handleAddClassAssessment}
                     className="rounded-lg border border-stone-200 bg-white p-4 space-y-3"
                   >
-                    <h4 className="font-bold text-stone-950">Publish New Class Assessment</h4>
+                    <h4 className="font-bold text-stone-950">Post a new quiz, lab or exam</h4>
+                    <p className="text-sm text-stone-700">
+                      Every student in this class will see it and can enter their score.
+                    </p>
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div>
                         <label htmlFor="ca-comp" className="block text-sm font-bold text-stone-800">
-                          Component
+                          Counts under
                         </label>
                         <select
                           id="ca-comp"
@@ -1001,7 +1054,7 @@ export default function InstructorDashboard() {
                       </div>
                       <div>
                         <label htmlFor="ca-title" className="block text-sm font-bold text-stone-800">
-                          Assessment Title
+                          Name
                         </label>
                         <input
                           id="ca-title"
@@ -1015,7 +1068,7 @@ export default function InstructorDashboard() {
                       </div>
                       <div>
                         <label htmlFor="ca-max" className="block text-sm font-bold text-stone-800">
-                          Max Score
+                          Highest possible score
                         </label>
                         <input
                           id="ca-max"
@@ -1031,7 +1084,7 @@ export default function InstructorDashboard() {
                       </div>
                       <div>
                         <label htmlFor="ca-due" className="block text-sm font-bold text-stone-800">
-                          Due Date
+                          Due date
                         </label>
                         <input
                           id="ca-due"
@@ -1046,7 +1099,7 @@ export default function InstructorDashboard() {
                     </div>
                     <button type="submit" className="btn-primary">
                       <Plus className="h-4 w-4" aria-hidden="true" />
-                      <span>Publish Assessment</span>
+                      <span>Post to class</span>
                     </button>
                   </form>
                 )}
@@ -1055,6 +1108,8 @@ export default function InstructorDashboard() {
           )}
         </section>
       )}
+
+      <Toast feedback={feedback} onClose={() => setFeedback(null)} />
     </div>
   );
 }
