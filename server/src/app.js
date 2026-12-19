@@ -16,12 +16,6 @@ const clientDistDir = path.resolve(__dirname, '../../client/dist');
 export function createApp() {
   const app = express();
 
-  // On Render the app sits behind one proxy; trusting it lets the login limiter see each
-  // visitor's real address instead of treating everyone as the proxy.
-  if (process.env.NODE_ENV === 'production' || process.env.TRUST_PROXY === '1') {
-    app.set('trust proxy', 1);
-  }
-
   const allowedOrigin = process.env.CORS_ORIGIN
     ? process.env.CORS_ORIGIN.split(',').map((o) => o.trim())
     : true;
@@ -63,27 +57,12 @@ export function createApp() {
   });
 
   // Centralized error handler with plain, direct error messages (WCAG / Section C clarity goal)
-  app.use(errorHandler);
+  app.use((err, _req, res, _next) => {
+    console.error('[API Error]', err);
+    res.status(err.status || 500).json({
+      error: err.message || 'An unexpected server error occurred. Please try again.'
+    });
+  });
 
   return app;
-}
-
-/**
- * Centralized error handler with plain, direct messages (WCAG / Section C clarity goal).
- * Request problems (4xx, e.g. malformed JSON) keep their message; server faults (5xx) get a
- * generic message so database or internal details never reach the browser. Full detail is logged.
- */
-export function errorHandler(err, _req, res, _next) {
-  console.error('[API Error]', err);
-  const status = Number(err.status || err.statusCode) || 500;
-  if (status >= 400 && status < 500) {
-    return res.status(status).json({
-      error: status === 400 && err.type === 'entity.parse.failed'
-        ? 'The request could not be read. Please try again.'
-        : err.message || 'The request could not be completed.'
-    });
-  }
-  return res.status(500).json({
-    error: 'An unexpected server error occurred. Please try again.'
-  });
 }

@@ -127,14 +127,6 @@ export function computeSubjectStanding({
       student_owner_id: a.student_owner_id ? Number(a.student_owner_id) : null,
       created_at: a.created_at || null,
       score_id: score ? Number(score.score_id) : null,
-      // Recorded by the instructor/admin (not the student) -> official, read-only for the student
-      score_locked: Boolean(
-        score &&
-          score.recorded_by !== null &&
-          score.recorded_by !== undefined &&
-          score.student_id !== undefined &&
-          Number(score.recorded_by) !== Number(score.student_id)
-      ),
       raw_score: hasSubmittedScore ? Number(score.raw_score) : isExplicitMissing ? 0 : null,
       status: status || (isOverdueUnrecorded ? 'overdue' : 'pending'),
       is_graded: isGraded,

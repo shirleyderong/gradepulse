@@ -10,17 +10,6 @@ const router = Router();
 
 router.use(requireAuth, requireRole('student'));
 
-const LOCKED_SCORE_MESSAGE =
-  'Your instructor has already recorded this score, so it can no longer be changed here. Please contact your instructor if you think it is wrong.';
-
-/** True when a score row was recorded by someone other than the student (the instructor or an admin). */
-function isLockedForStudent(scoreRow, studentId) {
-  return Boolean(
-    scoreRow && scoreRow.recorded_by !== null && scoreRow.recorded_by !== undefined &&
-      Number(scoreRow.recorded_by) !== Number(studentId)
-  );
-}
-
 /**
  * GET /api/student/dashboard
  * Returns all enrolled subjects, running 1.00-5.00 grades, Term GPA, early-warning alerts, and target grade plans.
@@ -127,21 +116,10 @@ router.put('/assessments/:assessmentId/score', async (req, res, next) => {
     const maxScore = Number(assessment.max_score);
     const status = req.body?.status || 'submitted';
 
-    // A score recorded by the instructor (or an admin) is official: the student cannot change it.
-    const existingScore = await query(
-      `SELECT recorded_by FROM scores WHERE assessment_id = $1 AND student_id = $2`,
-      [assessmentId, studentId]
-    );
-    if (isLockedForStudent(existingScore.rows[0], studentId)) {
-      return res.status(403).json({ error: LOCKED_SCORE_MESSAGE });
-    }
-
     // Allow clearing a score back to unrecorded/pending
     if (status === 'pending' || (req.body?.raw_score === null && status === 'submitted')) {
       await query(
-        `DELETE FROM scores
-          WHERE assessment_id = $1 AND student_id = $2
-            AND (recorded_by IS NULL OR recorded_by = $2)`,
+        `DELETE FROM scores WHERE assessment_id = $1 AND student_id = $2`,
         [assessmentId, studentId]
       );
       const updatedSubject = await evaluateAndSyncEnrollment(assessment.enrollment_id, { syncAlerts: true });
@@ -150,11 +128,10 @@ router.put('/assessments/:assessmentId/score', async (req, res, next) => {
 
     if (status === 'missing') {
       await query(
-        `INSERT INTO scores (assessment_id, student_id, raw_score, status, updated_at, recorded_by)
-         VALUES ($1, $2, 0, 'missing', CURRENT_TIMESTAMP, $2)
+        `INSERT INTO scores (assessment_id, student_id, raw_score, status, updated_at)
+         VALUES ($1, $2, 0, 'missing', CURRENT_TIMESTAMP)
          ON CONFLICT (assessment_id, student_id)
-         DO UPDATE SET raw_score = 0, status = 'missing', updated_at = CURRENT_TIMESTAMP, recorded_by = $2
-         WHERE scores.recorded_by IS NULL OR scores.recorded_by = $2`,
+         DO UPDATE SET raw_score = 0, status = 'missing', updated_at = CURRENT_TIMESTAMP`,
         [assessmentId, studentId]
       );
       const updatedSubject = await evaluateAndSyncEnrollment(assessment.enrollment_id, { syncAlerts: true });
@@ -169,11 +146,10 @@ router.put('/assessments/:assessmentId/score', async (req, res, next) => {
     }
 
     await query(
-      `INSERT INTO scores (assessment_id, student_id, raw_score, status, updated_at, recorded_by)
-       VALUES ($1, $2, $3, 'submitted', CURRENT_TIMESTAMP, $2)
+      `INSERT INTO scores (assessment_id, student_id, raw_score, status, updated_at)
+       VALUES ($1, $2, $3, 'submitted', CURRENT_TIMESTAMP)
        ON CONFLICT (assessment_id, student_id)
-       DO UPDATE SET raw_score = EXCLUDED.raw_score, status = 'submitted', updated_at = CURRENT_TIMESTAMP, recorded_by = $2
-       WHERE scores.recorded_by IS NULL OR scores.recorded_by = $2`,
+       DO UPDATE SET raw_score = EXCLUDED.raw_score, status = 'submitted', updated_at = CURRENT_TIMESTAMP`,
       [assessmentId, studentId, rawScore]
     );
 
@@ -239,8 +215,8 @@ router.post('/assessments', async (req, res, next) => {
     const newAssessmentId = createdAssess.rows[0].assessment_id;
     if (hasRawScore) {
       await query(
-        `INSERT INTO scores (assessment_id, student_id, raw_score, status, recorded_by)
-         VALUES ($1, $2, $3, 'submitted', $2)`,
+        `INSERT INTO scores (assessment_id, student_id, raw_score, status)
+         VALUES ($1, $2, $3, 'submitted')`,
         [newAssessmentId, studentId, Number(req.body.raw_score)]
       );
     }

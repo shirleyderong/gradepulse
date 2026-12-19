@@ -69,14 +69,8 @@ CREATE TABLE IF NOT EXISTS scores (
   status VARCHAR(20) NOT NULL DEFAULT 'submitted'
     CHECK (status IN ('submitted', 'missing', 'excused')),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  recorded_by INTEGER REFERENCES users(user_id) ON DELETE SET NULL,
   UNIQUE (assessment_id, student_id)
 );
-
--- Who last recorded a score. A score recorded by an instructor or admin is locked:
--- the student can see it but cannot change it. (Added after the first release, so
--- existing databases get the column here.)
-ALTER TABLE scores ADD COLUMN IF NOT EXISTS recorded_by INTEGER REFERENCES users(user_id) ON DELETE SET NULL;
 
 -- 7. TARGET_GRADES: A student's target numerical grade (1.00 to 3.00) for an enrollment
 CREATE TABLE IF NOT EXISTS target_grades (

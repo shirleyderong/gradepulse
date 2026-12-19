@@ -10,8 +10,7 @@ import {
   Target,
   Trash2,
   TrendingUp,
-  XCircle,
-  Lock
+  XCircle
 } from 'lucide-react';
 import { apiRequest } from '../lib/api.js';
 import { percentageToGrade, formatGradeValue } from '../lib/grading.js';
@@ -866,12 +865,6 @@ export default function StudentDashboard() {
                                     Personal Item
                                   </span>
                                 )}
-                                {a.score_locked && (
-                                  <span className="inline-flex items-center gap-1 rounded bg-stone-200 px-2 py-0.5 text-xs font-bold text-stone-800">
-                                    <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                                    Recorded by Instructor
-                                  </span>
-                                )}
                                 {a.status === 'missing' && (
                                   <span className="inline-flex items-center gap-1 rounded-full border border-red-400 bg-red-50 px-2.5 py-0.5 text-xs font-bold text-red-950">
                                     <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
@@ -897,14 +890,6 @@ export default function StudentDashboard() {
                               </p>
                             </div>
 
-                            {a.score_locked ? (
-                              <p className="text-sm font-semibold text-stone-700">
-                                Official score: <strong>{a.status === 'missing' ? 0 : a.raw_score}</strong> / {a.max_score}
-                                <span className="block text-xs font-normal text-stone-600">
-                                  Ask your instructor if this looks wrong.
-                                </span>
-                              </p>
-                            ) : (
                             <div className="flex flex-wrap items-center gap-2">
                               <div className="flex items-center gap-1.5">
                                 <label htmlFor={`score-${a.assessment_id}`} className="sr-only">
@@ -970,7 +955,6 @@ export default function StudentDashboard() {
                                 </button>
                               )}
                             </div>
-                            )}
                           </div>
                         );
                       })}
