@@ -9,6 +9,28 @@ import {
 
 const router = Router();
 
+const VALID_CATEGORIES = ['quiz', 'exam', 'project', 'laboratory', 'other'];
+
+/**
+ * Returns an error message if adding `newWeight` would push the subject's grading weights past 100%.
+ * Pass `excludeComponentId` when editing, so the component's current weight is not counted twice.
+ */
+async function checkWeightTotal(subjectId, newWeight, excludeComponentId = null) {
+  const res = await query(
+    `SELECT COALESCE(SUM(weight_percent), 0) AS total
+       FROM grading_components
+      WHERE subject_id = $1 AND ($2::int IS NULL OR component_id <> $2::int)`,
+    [subjectId, excludeComponentId]
+  );
+  const otherTotal = Number(res.rows[0]?.total || 0);
+  const newTotal = Math.round((otherTotal + newWeight) * 100) / 100;
+  if (newTotal > 100) {
+    const room = Math.max(0, Math.round((100 - otherTotal) * 100) / 100);
+    return `Grading weights would total ${newTotal}%, which is over 100%. The most this component can be is ${room}%. Lower another component first if you need more.`;
+  }
+  return null;
+}
+
 router.use(requireAuth, requireRole('instructor', 'admin'));
 
 async function assertCanManageSubject(user, subjectId) {
@@ -81,8 +103,10 @@ router.post('/subjects/:subjectId/components', async (req, res, next) => {
       });
     }
 
-    const validCategories = ['quiz', 'exam', 'project', 'laboratory', 'other'];
-    const safeCategory = validCategories.includes(category) ? category : 'other';
+    const safeCategory = VALID_CATEGORIES.includes(category) ? category : 'other';
+
+    const weightError = await checkWeightTotal(subjectId, weightPercent);
+    if (weightError) return res.status(400).json({ error: weightError });
 
     const created = await query(
       `INSERT INTO grading_components (subject_id, name, category, weight_percent)
@@ -126,6 +150,14 @@ router.put('/components/:componentId', async (req, res, next) => {
         error: 'Please provide a valid name and weight percentage (1-100).'
       });
     }
+    if (!VALID_CATEGORIES.includes(category)) {
+      return res.status(400).json({
+        error: `Category must be one of: ${VALID_CATEGORIES.join(', ')}.`
+      });
+    }
+
+    const weightError = await checkWeightTotal(subjectId, weightPercent, componentId);
+    if (weightError) return res.status(400).json({ error: weightError });
 
     const updated = await query(
       `UPDATE grading_components
@@ -273,11 +305,11 @@ router.put('/assessments/:assessmentId/scores/:studentId', async (req, res, next
       ]);
     } else if (status === 'missing') {
       await query(
-        `INSERT INTO scores (assessment_id, student_id, raw_score, status, updated_at)
-         VALUES ($1, $2, 0, 'missing', CURRENT_TIMESTAMP)
+        `INSERT INTO scores (assessment_id, student_id, raw_score, status, updated_at, recorded_by)
+         VALUES ($1, $2, 0, 'missing', CURRENT_TIMESTAMP, $3)
          ON CONFLICT (assessment_id, student_id)
-         DO UPDATE SET raw_score = 0, status = 'missing', updated_at = CURRENT_TIMESTAMP`,
-        [assessmentId, studentId]
+         DO UPDATE SET raw_score = 0, status = 'missing', updated_at = CURRENT_TIMESTAMP, recorded_by = $3`,
+        [assessmentId, studentId, req.user.user_id]
       );
     } else {
       const rawScore = Number(req.body?.raw_score);
@@ -285,11 +317,11 @@ router.put('/assessments/:assessmentId/scores/:studentId', async (req, res, next
         return res.status(400).json({ error: `Score must be between 0 and ${maxScore}.` });
       }
       await query(
-        `INSERT INTO scores (assessment_id, student_id, raw_score, status, updated_at)
-         VALUES ($1, $2, $3, 'submitted', CURRENT_TIMESTAMP)
+        `INSERT INTO scores (assessment_id, student_id, raw_score, status, updated_at, recorded_by)
+         VALUES ($1, $2, $3, 'submitted', CURRENT_TIMESTAMP, $4)
          ON CONFLICT (assessment_id, student_id)
-         DO UPDATE SET raw_score = EXCLUDED.raw_score, status = 'submitted', updated_at = CURRENT_TIMESTAMP`,
-        [assessmentId, studentId, rawScore]
+         DO UPDATE SET raw_score = EXCLUDED.raw_score, status = 'submitted', updated_at = CURRENT_TIMESTAMP, recorded_by = $4`,
+        [assessmentId, studentId, rawScore, req.user.user_id]
       );
     }
 

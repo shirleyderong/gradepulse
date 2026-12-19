@@ -47,7 +47,7 @@ export async function evaluateAndSyncEnrollment(enrollmentId, { syncAlerts = tru
       [enr.subject_id, enr.student_id]
     ),
     query(
-      `SELECT sc.score_id, sc.assessment_id, sc.student_id, sc.raw_score, sc.status, sc.updated_at
+      `SELECT sc.score_id, sc.assessment_id, sc.student_id, sc.raw_score, sc.status, sc.updated_at, sc.recorded_by
          FROM scores sc
          JOIN assessments a ON a.assessment_id = sc.assessment_id
          JOIN grading_components gc ON gc.component_id = a.component_id
